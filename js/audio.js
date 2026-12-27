@@ -134,7 +134,7 @@ function musicStep(a, step, t, d) {
     music.zone = BIOMES[biome].id;
   }
   const song = curSong(), [root, tones] = song.chords[bar % 4];
-  const sp = Math.max(START_SPEED, speed || START_SPEED);
+  const up = speedUp();
   const mel = MEL[MEL_SEQ[bar % MEL_SEQ.length]][s];
   if (mel >= 0 && !(song.sparse && s % 2)) {                         // sparse songs: only the notes on the beat, held longer
     mTone(a, song.lead[0], midi(song.base + song.scale[mel]), t, d * (song.sparse ? 3 : 1.7), song.lead[1]);
@@ -145,26 +145,26 @@ function musicStep(a, step, t, d) {
     if (s % 2 === 0) mTone(a, 'triangle', midi(root - 12 + (s % 4 === 2 ? 12 : 0)), t, d * 1.2, 0.09);
   } else if (s === 0 || s === 8) mTone(a, 'triangle', midi(root - 12), t, d * 6, 0.11);
   else if (s === 12) mTone(a, 'triangle', midi(root - 5), t, d * 2.4, 0.09);
-  else if (sp > 9 && (s === 4 || s === 10)) mTone(a, 'triangle', midi(root), t, d * 1.6, 0.07);
+  else if (up > 0.43 && (s === 4 || s === 10)) mTone(a, 'triangle', midi(root), t, d * 1.6, 0.07);
   if (song.drums === 'build') {                                     // hats and kick join in as you speed up
-    if (sp > 7 && s % 4 === 2) mHat(a, t, 0.03);
-    if (sp > 10 && s % 4 === 0) mHat(a, t, 0.02);
-    if (sp > 9 && (s === 0 || s === 8)) mKick(a, t);
-    if (sp > 11 && (s === 4 || s === 12)) mKick(a, t);
+    if (up > 0.14 && s % 4 === 2) mHat(a, t, 0.03);
+    if (up > 0.57 && s % 4 === 0) mHat(a, t, 0.02);
+    if (up > 0.43 && (s === 0 || s === 8)) mKick(a, t);
+    if (up > 0.71 && (s === 4 || s === 12)) mKick(a, t);
   } else if (song.drums === 'soft') {
-    if (sp > 7 && s % 8 === 4) mHat(a, t, 0.02);
+    if (up > 0.14 && s % 8 === 4) mHat(a, t, 0.02);
   } else {                                                          // city
     if (s % 4 === 0) mKick(a, t);
     if (s % 4 === 2) mHat(a, t, 0.03);
-    if (sp > 9 && (s === 4 || s === 12)) mClap(a, t);
+    if (up > 0.43 && (s === 4 || s === 12)) mClap(a, t);
   }
 }
+const speedUp = () => Math.max(0, Math.min(1, ((speed || START_SPEED) - START_SPEED) / (MAX_SPEED - START_SPEED)));   // how far the run is on its way to the top speed: 0 to 1
 function musicTick() {
   const a = audio;
   if (!a || !music.playing) return;
   while (music.nextT < a.currentTime + 0.18) {              // schedule a little ahead of the clock for tight timing
-    const sp = Math.min(MAX_SPEED, Math.max(START_SPEED, speed || START_SPEED));
-    music.bpm = (116 + ((sp - START_SPEED) / (MAX_SPEED - START_SPEED)) * 52) * simPace() * curSong().tempo;
+    music.bpm = (116 + speedUp() * 52) * simPace() * curSong().tempo;
     const d = 60 / music.bpm / 4;
     musicStep(a, music.step, music.nextT, d);
     music.nextT += d; music.step++;

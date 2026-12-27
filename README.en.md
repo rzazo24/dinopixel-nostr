@@ -29,7 +29,7 @@ moment before landing is remembered and happens on touchdown. Passing **very clo
 it gives **+20 points** (*Close!*), and the screen shakes when a shield breaks or you crash. Jump over ground obstacles and low and middle birds (the
 middle ones a bit higher); you can run under high birds without doing anything. Day turns to night every 700
 points, and the speed grows with the score: fast at first and then more and more slowly. Without combos, half of the
-increase arrives at about three minutes and nearly all of it at about seven and a half; with good combos, in roughly half that time. Points from
+increase arrives at about four minutes and nearly all of it at about eleven; with good combos, in roughly half that time. Points from
 bonus stages do not speed the run up: you come back at the speed you had.
 
 **Moving obstacles:** from 800 points, about 1 in 4 ground obstacles moves faster than the ground, so it arrives
@@ -225,7 +225,7 @@ the next, it reloads by itself on returning to the menu when the season has chan
 **Mode** button in the menu (remembered on each device):
 
 - **Normal**: the usual game.
-- **Hard**: starts faster (7.5 instead of 6), reaches a higher top speed (15 instead of 13) in half the time and has many more birds,
+- **Hard**: starts faster (7.5 instead of 6), reaches a higher top speed (15 instead of 11) much sooner and has many more birds,
   from 150 points. It counts for everything, and its scores carry a **HARD** mark in the ranking.
 - **Zen**: you cannot lose (a hit only blinks and breaks the combo) and, with the **Start** button, you can begin in
   any zone or lap you have already reached. Nothing counts: no records, ranking, coins, achievements or missions. It's for
@@ -387,7 +387,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-v113';   // -> 'dinopixel-v114', ...
+const CACHE = 'dinopixel-v114';   // -> 'dinopixel-v115', ...
 ```
 
 Install notes:

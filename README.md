@@ -29,7 +29,7 @@ instante antes de aterrizar, el salto se guarda y sale al tocar el suelo. Pasar 
 **+20 puntos** (*¡Cerca!*), y la pantalla tiembla al romperse un escudo o al chocar. Salta los obstáculos del suelo y los pájaros bajos y medios
 (estos, un poco más alto); por debajo de los pájaros altos se pasa sin hacer nada. Cada 700 puntos cambia
 entre día y noche, y la velocidad aumenta con la puntuación: rápido al principio y cada vez más despacio. Sin combos, la mitad del aumento
-llega hacia los tres minutos y casi el máximo, hacia los siete y medio; con buenos combos, más o menos en la mitad de tiempo. Los puntos de las
+llega hacia los cuatro minutos y casi el máximo, hacia los once; con buenos combos, más o menos en la mitad de tiempo. Los puntos de las
 fases especiales no aceleran la carrera: al volver, sigues a la velocidad que llevabas.
 
 **Obstáculos que se mueven:** desde 800 puntos, alrededor de 1 de cada 4 obstáculos de suelo se mueve más rápido que
@@ -229,7 +229,7 @@ día para otro, al volver al menú se recarga sola cuando cambia la temporada.
 Botón **Modo** del menú (se recuerda en cada dispositivo):
 
 - **Normal**: el juego de siempre.
-- **Difícil**: empieza más rápido (7,5 en vez de 6), llega a una velocidad máxima mayor (15 en vez de 13) y el doble de pronto, y salen muchos
+- **Difícil**: empieza más rápido (7,5 en vez de 6), llega a una velocidad máxima mayor (15 en vez de 11) y mucho antes, y salen muchos
   más pájaros, desde los 150 puntos. Cuenta para todo, y en el ranking la puntuación lleva la marca **DIF**.
 - **Zen**: no puedes perder (un golpe solo parpadea y corta el combo) y, con el botón **Empezar**, puedes salir en
   cualquier zona o vuelta que ya hayas alcanzado. No cuenta para nada: ni récords, ni ranking, ni monedas, ni logros, ni
@@ -386,7 +386,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-v113';   // -> 'dinopixel-v114', ...
+const CACHE = 'dinopixel-v114';   // -> 'dinopixel-v115', ...
 ```
 
 Notas de instalación:

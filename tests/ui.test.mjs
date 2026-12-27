@@ -462,6 +462,9 @@ try {
   await ev('__dp.setScore(40000)'); await sleep(700);
   const bpmFast = await ev('__dp.music.bpm');
   t.check('music: tempo rises with the game speed', bpmFast > bpmSlow * 1.3, [bpmSlow, bpmFast]);
+  const drums = await ev(`(() => { const k0 = mKick, h0 = mHat, s0 = speed, b0 = biome, out = []; let n = 0; mKick = mHat = () => n++; biome = 0;   // (the desert's song has them all)
+    for (const v of [START_SPEED, 8.5, MAX_SPEED - 0.3, HARD.max]) { speed = v; n = 0; for (let i = 0; i < 16; i++) musicStep(audio, i, audio.currentTime + 9, 0.001); out.push(n); } mKick = k0; mHat = h0; speed = s0; biome = b0; return out.join(); })()`);
+  t.check('music: hats and kicks join in one after another, all of them before the top speed', drums === '0,6,12,12', drums);
   await click('pause-btn'); await sleep(600);
   t.check('music: stops when the game is paused (and goes silent)', (await ev('__dp.music.playing')) === false && (await peakOf(8)) < 0.001);
   await click('resume'); await sleep(400);
@@ -529,11 +532,11 @@ try {
   await ev(`setInterval(() => { __dp.P.inv = 1e6; }, 5); window.__seen = {}; setInterval(() => __dp.o.forEach(o => (o.parts || []).forEach(p => { __seen[o.zone + ':' + p.kind] = 1; })), 30)`);
   t.check('zones: a run starts in the desert', (await ev('__dp.biome')) === 'desert');
   await ev('__dp.setScore(3000)'); await sleep(200);
-  { const sp = await ev('__dp.speed'); t.check('speed: gradual ramp, at 3000 points still well under a quarter of the way to the max', sp > 6.9 && sp < 7.7, sp); }
-  { const at = await ev(`(() => { const mode0 = runMode, c0 = calmPts, out = [speedAt(9000), speedAt(14000), speedAt(60000)]; runMode = 'hard'; out.push(speedAt(7000)); runMode = mode0;
+  { const sp = await ev('__dp.speed'); t.check('speed: gradual ramp, at 3000 points still well under a quarter of the way to the max', sp > 6.6 && sp < 7, sp); }
+  { const at = await ev(`(() => { const mode0 = runMode, c0 = calmPts, out = [speedAt(9000), speedAt(18000), speedAt(70000), speedAt(1e6)]; runMode = 'hard'; out.push(speedAt(7000)); runMode = mode0;
       const s = score; calmPts = 700; update(0); out.push(speed === speedAt(s - 700), speedAt(-5)); calmPts = c0; update(0); return out; })()`);
-    t.check('speed: about half way at 9000 points and close to the max only much later; hard mode gets there twice as soon', at[0] > 9 && at[0] < 9.6 && at[1] < 10.6 && at[2] > 12.8 && Math.abs(at[3] - 12.24) < 0.05, at);
-    t.check('speed: points from bonus stages do not speed the run up', at[4] && at[5] === 6, at); }
+    t.check('speed: 40% of the way at 9000 points, close to the max only much later, and never over 11; hard mode is as fast as ever', at[0] > 7.7 && at[0] < 8.2 && at[1] < 9.3 && at[2] > 10.8 && at[3] <= 11 && at[3] > 10.99 && Math.abs(at[4] - 12.24) < 0.05, at);
+    t.check('speed: points from bonus stages do not speed the run up', at[5] && at[6] === 6, at); }
   await ev('__dp.setScore(1495)'); await sleep(500);
   t.check('zones: snow from 1500, with a "Zona: Nieve" notice', (await ev('__dp.biome')) === 'snow' && (await ev('__dp.banner.text')) === 'Zona: Nieve');
   await sleep(9000);   // ~0.7 obstacles/s, some of them birds or movers
