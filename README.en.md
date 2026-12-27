@@ -278,7 +278,8 @@ turned off; turning them back on replays the tutorial.
 - **Music** (`N`): chiptune generated live, without audio files, so it works offline. Each zone has its own song,
   with a day and a night version: the desert in a major key (minor at night), the snow calm with a little-bell
   melody, the city faster with an eighth-note bass and a kick on every beat, the jungle cheerful with a marimba
-  melody, and the volcano low and dark, the fastest one. The tempo rises with the game's speed (and with the speed
+  melody, and the volcano low and dark, the fastest one. The bonus stages have a tune of their own, and each plays it in its own key, with its own
+  instruments and at its own pace (the climb is the fastest, the pairs the calmest); on the way back, the zone's song goes on from where it was. The tempo rises with the game's speed (and with the speed
   setting), and the hi-hat and kick come in as it gets faster. It pauses with the pause and stops when you die; the
   menu is silent. Effects and music are turned on separately and remembered.
 - **Vibration**: Android only (the button doesn't show on iPhone: Safari doesn't allow web pages to vibrate).
@@ -387,7 +388,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-v114';   // -> 'dinopixel-v115', ...
+const CACHE = 'dinopixel-v115';   // -> 'dinopixel-v116', ...
 ```
 
 Install notes:

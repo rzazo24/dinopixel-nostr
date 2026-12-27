@@ -280,7 +280,8 @@ partida, una sola vez. Se pueden quitar; al volver a activarlos, el tutorial emp
 - **Música** (`N`): chiptune generado en directo, sin archivos de audio, así que funciona sin conexión. Cada zona tiene su canción,
   con versión de día y de noche: el desierto en tono mayor (menor de noche), la nieve tranquila y con melodía de
   campanita, y la ciudad más rápida, con bajo en corcheas y bombo en cada tiempo; la selva
-  alegre, con melodía de marimba, y el volcán grave y oscuro, el más rápido. El tempo sube con la velocidad del juego (y con el ajuste de
+  alegre, con melodía de marimba, y el volcán grave y oscuro, el más rápido. Las fases especiales tienen su propia melodía, que cada una toca con
+  su tono, su instrumento y su ritmo (la subida, la más rápida; las parejas, la más tranquila); al volver, la canción de la zona sigue por donde iba. El tempo sube con la velocidad del juego (y con el ajuste de
   velocidad), y al ir más rápido entran el charles y el bombo. Se pausa con la pausa y se corta al morir; el menú
   es silencioso. Los efectos y la música se activan por separado y se recuerdan.
 - **Vibración**: solo en Android (en iPhone no aparece el botón: Safari no permite vibrar desde una web).
@@ -386,7 +387,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-v114';   // -> 'dinopixel-v115', ...
+const CACHE = 'dinopixel-v115';   // -> 'dinopixel-v116', ...
 ```
 
 Notas de instalación:

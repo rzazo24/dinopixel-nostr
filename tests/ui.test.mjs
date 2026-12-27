@@ -487,6 +487,33 @@ try {
 
   await fresh(); await startRun('dino');
   t.check('music: stops on game over', (await chrome.waitFor(`__dp.state === 'over'`, 25000)) && (await ev('__dp.music.playing')) === false);
+  /* the bonus stages have their own tune */
+  {
+    const songs = await ev(`(() => { const bad = [], sound = new Set(); for (const k of STAGE_IDS) { const g = STAGE_SONGS[k]; if (!g) { bad.push(k); continue; } sound.add([g.base, g.lead, g.arp, g.bass, g.drums, g.tempo].join());
+      if (g.mel.length !== 16 || g.chords.length !== 16) bad.push(k + ' bars');
+      g.mel.forEach((b, i) => { const [root, tones] = g.chords[i]; if (b.length !== 16) bad.push(k + ' ' + i); b.forEach((n, s) => { const m = g.base + g.scale[n]; if (n >= 0 && !(m > 50 && m < 90)) bad.push([k, i, s]); if (n >= 0 && s % 8 === 0 && !tones.concat(10).includes((m - root + 120) % 12)) bad.push([k, i, s, 'clash']); }); }); }
+      return [bad, sound.size, STAGE_IDS.length]; })()`);
+    t.check('music: every bonus stage has its own version of the tune, and it fits its chords', songs[0].length === 0 && songs[1] === songs[2], songs);
+    await fresh(`localStorage.setItem('dp-pace', '1')`); await startRun('dino'); await noObstacles(); await grounded();
+    await ev(`window.__notes = []; { const m0 = mTone; mTone = (a, type, f, t, d, v) => { if (type === curSong().lead[0] && v === curSong().lead[1]) __notes.push(Math.round(69 + 12 * Math.log2(f / 440))); m0(a, type, f, t, d, v); }; } 1`);
+    const tuneOf = (id, n) => ev(`(() => { const g = STAGE_SONGS['${id}'], out = []; for (const b of g.mel) for (const x of b) if (x >= 0 && out.length < ${n}) out.push(g.base + g.scale[x]); return out.join() === __notes.slice(0, ${n}).join(); })()`);
+    await chrome.waitFor(`music.step > 20`, 8000, 20); await ev(`P.inv = 1e6; startMaze(); __notes.length = 0`);
+    await chrome.waitFor(`music.stage === 'maze'`, 1000, 10); const back = await ev(`music.back`);
+    t.check('music: going into a bonus stage changes to its tune, from the start', back > 16 && (await chrome.waitFor(`__notes.length >= 9`, 6000, 20)) && (await tuneOf('maze', 9)), await ev(`__notes.slice(0, 9)`));
+    const roots = await ev(`(() => { const m0 = mTone, out = []; for (let b = 0; b < 16; b++) { let low = 999; mTone = (a, type, f) => { low = Math.min(low, Math.round(69 + 12 * Math.log2(f / 440))); }; musicStep(audio, b * 16, audio.currentTime + 9, 0.001); out.push(low + 12); } mTone = m0; return out.join(); })()`);
+    t.check('music: ...with its sixteen chords underneath', roots === '48,48,41,43,48,45,50,43,41,43,48,45,50,43,48,43', roots);
+    const bpm0 = await ev(`music.bpm`); await ev(`calmPts = -60000`); await sleep(300); const bpm1 = await ev(`music.bpm`); await ev(`calmPts = 0; pace = 0.6`); await sleep(300); const bpm2 = await ev(`music.bpm`); await ev(`pace = 1`);
+    t.check('music: in there the tempo does not depend on the run, but it does on the speed setting', bpm0 === 147 && bpm1 === bpm0 && Math.abs(bpm2 / bpm0 - 0.6) < 0.001, [bpm0, bpm1, bpm2]);
+    await click('pause-btn'); await sleep(400); const stop = await ev(`music.step`); await click('resume'); await sleep(500);
+    t.check('music: after a pause in there, its tune goes on', (await ev(`music.stage + music.playing`)) === 'mazetrue' && (await ev(`music.step`)) > stop && stop > 0, stop);
+    await ev(`maze.intro = 0; endMaze('time'); maze.outro = 5`); await chrome.waitFor(`!maze`, 3000, 5); await chrome.waitFor(`music.stage === ''`, 1000, 5); const at = await ev(`music.step`);
+    t.check('music: on the way back, the zone goes on with its song from the bar it was at', at >= back && at < back + 20 && (await ev(`curSong() === SONGS.desert[music.theme]`)), [back, at]);
+    await ev(`setMusic(false); startMemo(); maze.intro = 0`); await sleep(100); await ev(`__notes.length = 0; setMusic(true)`);
+    t.check('music: turned on inside a stage, it plays the tune of that stage', (await chrome.waitFor(`__notes.length >= 5`, 6000, 20)) && (await ev(`music.stage`)) === 'memo' && (await ev(`__notes[0]`)) === 63, await ev(`__notes.slice(0, 5)`));
+    await click('pause-btn'); await click('home'); await sleep(200); await startRun('dino');
+    t.check('music: a new run after leaving from a stage starts with the song of the zone', (await ev(`music.stage + '|' + music.zone + '|' + music.playing`)) === '|desert|true' && (await ev(`music.step`)) < 16, await ev(`[music.stage, music.zone, music.step]`));
+    await ev(`clearInterval(window.__clr)`);
+  }
   await fresh(`localStorage.setItem('dp-music', '0')`); await startRun('dino');
   t.check('music: a saved "off" is respected (no music, button says so)', (await ev('__dp.music.playing')) === false && (await ev(`document.querySelector('#music span').textContent`)) === 'Sin música');
 

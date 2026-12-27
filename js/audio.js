@@ -47,7 +47,7 @@ const sfx = {
 /* ---------- music: procedural chiptune generated live (square lead, triangle bass, noise hats, sine kick) ---------- */
 // Day = C major pentatonic, Am-F-C-G feel replaced by C-Am-F-G; night = A minor, a bit slower and mellower.
 // Tempo follows the game speed (and the speed setting); hats and kick join in as the run gets faster.
-const music = { on: store.get('dp-music', '1') === '1', playing: false, timer: null, gain: null, noise: null, nextT: 0, step: 0, theme: 'day', zone: 'desert', bpm: 0, notes: 0, lastLead: '' };
+const music = { on: store.get('dp-music', '1') === '1', playing: false, timer: null, gain: null, noise: null, nextT: 0, step: 0, theme: 'day', zone: 'desert', stage: '', back: 0, bpm: 0, notes: 0, lastLead: '' };
 const MUSIC_VOL = 1.2;                                   // music bus level: top-speed peaks stay around 0.4 (clipping starts at 1.0)
 const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const PENT_MAJ = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21], PENT_MIN = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22];
@@ -85,7 +85,40 @@ const SONGS = {
     night: { base: 60, scale: PENT_MIN, chords: [[48, MIN], [44, MAJ], [51, MAJ], [46, MAJ]], lead: ['square', 0.045], arp: ['square', 0.016, 12], bass: 'pump', drums: 'city', tempo: 1 },
   },
 };
-const curSong = () => SONGS[music.zone][music.theme];
+// The bonus stages have a tune of their own: 16 bars in a plain major scale, more syncopated than the zones' songs. Each stage plays it in its own
+// key (semitones from C), with its own instruments and at its own pace, whatever the speed of the run.
+const MAJOR = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19];
+const BONUS_CHORDS = [[48, MAJ], [48, MAJ], [41, MAJ], [43, MAJ], [48, MAJ], [45, MIN], [50, MIN], [43, MAJ], [41, MAJ], [43, MAJ], [48, MAJ], [45, MIN], [50, MIN], [43, MAJ], [48, MAJ], [43, MAJ]];
+const BONUS_MEL = [                                      // numbers index MAJOR, -1 is a rest
+  [2, -1, 4, -1, 7, -1, -1, 4, -1, 9, -1, 8, 7, -1, -1, -1],
+  [4, -1, 4, 5, 4, -1, 2, -1, 4, -1, -1, 2, 0, -1, -1, -1],
+  [3, -1, 5, -1, 7, -1, -1, 5, -1, 10, -1, 9, 7, -1, -1, -1],
+  [6, -1, 6, 7, 8, -1, 6, -1, 4, -1, 5, -1, 6, -1, -1, -1],
+  [2, -1, 4, -1, 7, -1, -1, 4, -1, 9, -1, 8, 7, -1, -1, -1],
+  [9, -1, -1, 7, 9, -1, 7, -1, 5, -1, 7, -1, 9, -1, -1, -1],
+  [10, -1, 9, -1, 8, -1, 5, -1, 8, -1, 7, -1, 5, -1, 3, -1],
+  [4, -1, 6, -1, 8, -1, 10, -1, 8, -1, 6, -1, 4, -1, -1, -1],
+  [7, -1, -1, 7, 5, -1, 7, -1, 10, -1, 9, -1, 7, -1, -1, -1],
+  [8, -1, -1, 8, 6, -1, 8, -1, 11, -1, 10, -1, 8, -1, -1, -1],
+  [9, -1, -1, 9, 7, -1, 9, -1, 11, -1, 9, -1, 7, -1, 4, -1],
+  [5, -1, 7, -1, 9, -1, 7, -1, 5, -1, -1, 7, 5, -1, -1, -1],
+  [8, -1, -1, 8, 7, -1, 5, -1, 3, -1, 5, -1, 8, -1, -1, -1],
+  [6, -1, -1, 6, 8, -1, 6, -1, 4, -1, 6, -1, 8, -1, 10, -1],
+  [9, -1, 7, -1, 4, -1, 7, -1, 9, -1, 7, -1, 4, -1, 2, -1],
+  [4, -1, 4, -1, 6, -1, 6, -1, 8, -1, 8, -1, 10, -1, -1, -1],
+];
+const bonusSong = (key, lead, arp, bass, drums, tempo, sparse = false) => ({ base: 60 + key, scale: MAJOR, chords: BONUS_CHORDS.map(([root, tones]) => [root + key, tones]), mel: BONUS_MEL, lead, arp, bass, drums, tempo, sparse });
+const BONUS_BPM = 140;
+const STAGE_SONGS = {
+  maze: bonusSong(0, ['square', 0.045], ['square', 0.016, 12], 'pump', 'city', 1.05),          // the chase
+  cross: bonusSong(5, ['sine', 0.12], ['triangle', 0.03, 12], 'pump', 'build', 1),             // marimba-like
+  chicks: bonusSong(3, ['triangle', 0.11], ['sine', 0.03, 24], 'pump', 'soft', 1),             // light, with bells
+  climb: bonusSong(2, ['sawtooth', 0.032], ['square', 0.016, 12], 'pump', 'city', 1.12),       // the lava is coming: the fastest
+  dig: bonusSong(-3, ['square', 0.045], ['triangle', 0.03, 12], 'long', 'build', 0.92),        // down low
+  eggs: bonusSong(4, ['sine', 0.12], ['sine', 0.03, 24], 'pump', 'build', 1.08),
+  memo: bonusSong(-1, ['triangle', 0.1], ['sine', 0.025, 24], 'long', 'soft', 0.8, true),      // calm: you have to think
+};
+const curSong = () => (music.stage ? STAGE_SONGS[music.stage] : SONGS[music.zone][music.theme]);
 const MEL = [                                            // 16 steps per bar; numbers index PENT, -1 is a rest
   [4, -1, 5, -1, 4, -1, 2, -1, 3, -1, 2, -1, 0, -1, -1, -1],
   [2, -1, 4, -1, 5, -1, 6, -1, 5, -1, 4, -1, 2, -1, -1, 2],
@@ -133,9 +166,9 @@ function musicStep(a, step, t, d) {
     music.theme = night > 0.5 ? 'night' : 'day';
     music.zone = BIOMES[biome].id;
   }
-  const song = curSong(), [root, tones] = song.chords[bar % 4];
-  const up = speedUp();
-  const mel = MEL[MEL_SEQ[bar % MEL_SEQ.length]][s];
+  const song = curSong(), [root, tones] = song.chords[bar % song.chords.length];
+  const up = music.stage ? 1 : speedUp();                            // (a bonus stage has all its drums from the start)
+  const mel = (song.mel ? song.mel[bar % song.mel.length] : MEL[MEL_SEQ[bar % MEL_SEQ.length]])[s];
   if (mel >= 0 && !(song.sparse && s % 2)) {                         // sparse songs: only the notes on the beat, held longer
     mTone(a, song.lead[0], midi(song.base + song.scale[mel]), t, d * (song.sparse ? 3 : 1.7), song.lead[1]);
     music.lastLead = song.lead[0];
@@ -160,11 +193,19 @@ function musicStep(a, step, t, d) {
   }
 }
 const speedUp = () => Math.max(0, Math.min(1, ((speed || START_SPEED) - START_SPEED) / (MAX_SPEED - START_SPEED)));   // how far the run is on its way to the top speed: 0 to 1
+function stageMusic(a) {                                  // into a bonus stage: its tune, from the start; out of it: the zone's song, from the bar it was at
+  const stage = maze ? maze.kind : '';
+  if (stage === music.stage) return;
+  if (!music.stage) music.back = music.step;
+  music.stage = stage; music.step = stage ? 0 : Math.ceil(music.back / 16) * 16;
+  music.nextT = a.currentTime + (stage ? 0.7 : 0.35);    // a breath, for the fanfare (or the portal) to be heard
+}
 function musicTick() {
   const a = audio;
   if (!a || !music.playing) return;
+  stageMusic(a);
   while (music.nextT < a.currentTime + 0.18) {              // schedule a little ahead of the clock for tight timing
-    music.bpm = (116 + speedUp() * 52) * simPace() * curSong().tempo;
+    music.bpm = (music.stage ? BONUS_BPM : 116 + speedUp() * 52) * simPace() * curSong().tempo;
     const d = 60 / music.bpm / 4;
     musicStep(a, music.step, music.nextT, d);
     music.nextT += d; music.step++;
@@ -182,7 +223,7 @@ function startMusic(fromStart) {
   }
   const g = music.gain.gain;
   g.cancelScheduledValues(a.currentTime); g.setValueAtTime(0.0001, a.currentTime); g.linearRampToValueAtTime(MUSIC_VOL, a.currentTime + 0.15);
-  if (fromStart) { music.step = 0; music.theme = night > 0.5 ? 'night' : 'day'; music.zone = BIOMES[biome].id; }
+  if (fromStart) { music.step = 0; music.stage = ''; music.theme = night > 0.5 ? 'night' : 'day'; music.zone = BIOMES[biome].id; }
   music.nextT = a.currentTime + 0.06;
   music.playing = true;
   clearInterval(music.timer);
