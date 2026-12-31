@@ -415,6 +415,53 @@ try {
   await esc();
   }
 
+  /* ---- bonus stages: their rules, played by hand and at random (the loop is stopped, so nothing depends on the timing) ---- */
+  {
+  await fresh(); await startRun('dino');
+  await ev(`window.__up = update; update = () => 0; persist.on = false; 1`);
+  const birds = await ev(`(() => { const n = { on: 0, back: 0, other: 0 };
+    for (let s = 0; s < 300; s++) { runSeed = s * 7919; lap = 0; startMaze(); maze.intro = 0; for (let i = 0; i < 300; i++) maze.birds.forEach((b) => mzBird(b, 1));
+      const was = maze.birds.map((b) => [b.dx, b.dy]); maze.food[5][1] = 'star'; maze.left++; mazeEat(1, 5);
+      maze.birds.forEach((b, i) => { if (!was[i][0] && !was[i][1]) return; if (b.dx !== -was[i][0] || b.dy !== -was[i][1]) { n.other += 100; return; } const d = [b.dx, b.dy], x = b.x + b.dx, y = b.y + b.dy; let k = 0;
+        while ((b.x !== x || b.y !== y) && k++ < 200) mzBird(b, 1); k = 0; while (!b.dx && !b.dy && k++ < 5) mzBird(b, 0.01);
+        n[b.dx === -d[0] && b.dy === -d[1] ? 'back' : b.dx === d[0] && b.dy === d[1] ? 'on' : 'other']++; }); }
+    return n; })()`);
+  t.check('maze: with the star the birds turn round and keep going, not back again', birds.back === 0 && birds.on > 100 && birds.other < 1000, birds);
+  t.check('maze: the same birds for the same seed (duels)', await ev(`(() => { const go = (seed) => { runSeed = seed; lap = 2; startMaze(); maze.intro = 0; for (let i = 0; i < 900; i++) maze.birds.forEach((b) => mzBird(b, 1)); return maze.birds.map((b) => [b.x, b.y, b.p.toFixed(6)].join()).join(' '); };
+    return go(5) === go(5) && new Set([1, 2, 3, 4, 5, 6].map(go)).size > 3; })()`));
+  t.check('maze: a bird that has not come out yet can be caught; one already caught cannot, until it is back', await ev(`(() => { runSeed = 5; lap = 0; startMaze(); maze.intro = 0; const b = maze.birds[1]; maze.scare = 400; maze.birds[0].wait = 1e4; maze.birds[0].caught = true;
+    Object.assign(maze.me, { x: b.x, y: b.y }); maze.food[b.y][b.x] = null; const p = maze.pts; updateMaze(1); const once = maze.pts - p; updateMaze(1); return b.wait > 0 && once === 50 && maze.pts - p === 50 && !maze.end; })()`));
+  t.check('crossing: a hit leaves you on the nearest free cell of the strip, wherever the things on it are', await ev(`(() => { startCross(); const m = maze; let bad = 0;
+    for (let a = 0; a < 19; a++) for (let b = a + 1; b < 19; b++) for (let c = b + 1; c < 19; c++) for (let d = c + 1; d < 19; d++) { const on = m.steps[0].blocks = new Set([a, b, c, d]);
+      for (const x of on) { m.lives = 3; m.top = 0; Object.assign(m.me, { x, y: 3, dx: 0, dy: 0, p: 0 }); crHurt(); let near = 1; while (!crFree(x + near, 4) && !crFree(x - near, 4)) near++; if (m.me.y !== 4 || !crFree(m.me.x, 4) || Math.abs(m.me.x - x) !== near) bad++; } }
+    return bad; })()`) === 0);
+  t.check('dig: the mole always has a row, even with a rock in every one', await ev(`(() => { lap = 1; runSeed = 9; startDig(); maze.rocks = Array.from({ length: DG_ROWS - 1 }, (_, i) => ({ x: (i % 2) * 2, y: i + 1, shake: 0, fall: i === DG_ROWS - 2, gone: 0 })); return dgMole().y === DG_ROWS - 1; })()`));
+  // a perfect player, moving on a grid of time: there is a way through the traffic
+  const ways = await ev(`(() => { const hit = (st, x, y, c) => { const l = st.lanes[y]; return !!l && crMovers(l, c).some((m) => Math.abs(m - x) < l.w * 0.42 + 0.28); }; let closed = 0;
+    for (const L of [0, 2, 5]) for (let s = 0; s < 12; s++) for (const w of [0.85, 1.7]) { let clk = 0, X = new Set([9]);
+      for (const st of makeCross(courseRand(s * 131 + L, 8e6), L, w)) { const later = Array.from({ length: 3 }, () => new Set([])); X.forEach((x) => later[0].add(8 * 19 + x)); let t = 0, won = null;
+        for (; t < 1200 && !won; t += 4) { const now = [...later[(t / 4) % 3]]; later[(t / 4) % 3].clear();
+          for (const k of now) { const x = k % 19, y = (k / 19) | 0; if (!y) { (won = won || new Set()).add(x); continue; } if (![1, 2, 3, 4].some((i) => hit(st, x, y, clk + t + i))) later[(t / 4 + 1) % 3].add(k);
+            for (const [dx, dy] of MZ_DIRS) { const a = x + dx, b = y + dy; if (a < 0 || a > 18 || b < 0 || b > 8 || b === 4 && st.blocks.has(a)) continue; if (![1, 2, 3, 4, 5, 6, 7, 8].some((i) => hit(st, x + dx * i / 8, Math.round(y + dy * i / 8), clk + t + i))) later[(t / 4 + 2) % 3].add(b * 19 + a); } } }
+        if (!won) { closed++; break; } X = won; clk += t + 36; } } return closed; })()`);
+  t.check('crossing: 72 of them, on laps 1 to 6, always have a way across', ways === 0, ways);
+  const wild = await ev(`(() => { const bad = {}, note = (k, m) => { bad[k + ': ' + m] = (bad[k + ': ' + m] || 0) + 1; };
+    for (const kind of STAGE_IDS) for (let s = 0; s < 70; s++) { runSeed = s * 6007 + 3; lap = s % 7; score = 3000 + s * 777; biome = biomePrev = s % BIOMES.length; const r = courseRand(s, 99), dt = [0.4, 1, 1.7, 3][s % 4], s0 = score; STAGES[kind](); maze.intro = 0; let g = 0;
+      try { while (!maze.outro && g++ < 40000) { const m = maze, e = m.me;
+        if (r() < 0.12) mazeDir(...MZ_DIRS[(r() * 4) | 0]); if (r() < 0.03) { dgLetGo(); if (sideways()) m.dir = 0; } if (kind === 'memo' && r() < 0.1) mmFlip((r() * 20) | 0); if (sideways() && r() < 0.05) sideDrag((r() - 0.5) * 400);
+        updateMaze(dt); let w = '';
+        if (![e.x, e.y, m.t, score].every(Number.isFinite)) w = 'not a number'; else if (Math.abs(score - s0 - m.pts) > 1e-6) w = 'points do not add up'; else if (m.lives < 0 || m.lives > 3) w = 'lives';
+        else if (kind === 'maze') w = !mzOpen(e.x, e.y) || m.birds.some((b) => !mzOpen(b.x, b.y)) ? 'in a wall' : m.left !== m.food.flat().filter(Boolean).length ? 'crumbs' : '';
+        else if (kind === 'cross') w = !m.slide && !crFree(e.x, e.y) ? 'off the board' : '';
+        else if (kind === 'chicks') w = !ckOpen(e.x, e.y) ? 'outside' : m.n + m.out.length > 20 || m.out.length < Math.min(2, 20 - m.n) || m.body.length > m.n ? 'chicks do not add up' : '';
+        else if (kind === 'dig') w = !dgIn(e.x, e.y) || dgRock(e.x, e.y) ? 'in a rock' : m.mole && !(m.mole.y >= 1) ? 'mole' : m.n + Object.values(m.food).filter((f) => f === 'bone').length !== DG_GOAL ? 'fossils do not add up' : '';
+        else if (kind === 'eggs') w = m.held < 0 || m.held > EG_FULL ? 'basket' : ''; else if (kind === 'memo') w = m.open.length > 2 || m.cards.filter((q) => q.done).length !== 2 * m.found ? 'cards' : '';
+        if (w) { note(kind, w); break; } }
+      if (!maze.end) note(kind, 'does not end'); } catch (x) { note(kind, x.message); } maze = null; } return bad; })()`);
+  t.check('stages: played at random, 70 times each on laps 1 to 7, nothing breaks and all of them end', Object.keys(wild).length === 0, wild);
+  await ev(`update = window.__up; 1`);
+  }
+
   /* ---- posting a challenge ---- */
   {
   const { finalizeEvent } = await import('nostr-tools');

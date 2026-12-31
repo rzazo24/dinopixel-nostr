@@ -400,7 +400,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v4';   // -> 'dinopixel-nostr-v5', ...
+const CACHE = 'dinopixel-nostr-v5';   // -> 'dinopixel-nostr-v6', ...
 ```
 
 Install notes:

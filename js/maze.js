@@ -65,7 +65,7 @@ function startMaze() {
   enterStage({
     kind: 'maze', turns: [], askedAt: -99, came: null, ...m, left: m.food.flat().filter(Boolean).length, scare: 0,
     me: { x: 1, y: 5, dx: 0, dy: 0, p: 0, face: 1 },
-    birds: birds.map(([x, y], i) => ({ x, y, hx: x, hy: y, dx: 0, dy: 0, p: 0, i, wait: i * 90 })),
+    birds: birds.map(([x, y], i) => ({ x, y, hx: x, hy: y, dx: 0, dy: 0, p: 0, i, wait: i * 90, r: courseRand(runSeed, 17e6 + 10 * zn + i) })),   // (each with its own dice: the same birds for both sides of a duel)
   });
 }
 // the climb and the eggs: only sideways, while the key is down or behind the finger (maze.cols wide, maze.cell() px each)
@@ -90,7 +90,7 @@ function mazeEat(x, y) {
   if (!f) return;
   maze.food[y][x] = null; maze.left--;
   if (f === 'coin') { mzScore(COIN_POINTS); earnCoins(coinValue({})); maze.coins++; sfx.coin(); }
-  else if (f === 'star') { maze.scare = MZ_SCARE; sfx.power(); haptic(30); maze.birds.forEach((b) => { if (b.dx || b.dy) mzTurn(b); }); }
+  else if (f === 'star') { maze.scare = MZ_SCARE; sfx.power(); haptic(30); maze.birds.forEach((b) => { if (b.dx || b.dy) { mzTurn(b); b.last = [b.dx, b.dy]; } }); }   // (and on they go that way, not back again)
   else { mzScore(MZ_CRUMB); beep(maze.left % 2 ? 520 : 620, 560, 0.03, 'square', 0.02); }
   if (!maze.left) {
     mzScore(MZ_CLEAR); stats.bonus += MZ_PRIZE; stats.mazes = (stats.mazes || 0) + 1;
@@ -145,7 +145,7 @@ function mzPlayer(dt) {
   if (e.dx) e.face = e.dx;
 }
 function mzBird(b, dt) {
-  if (b.wait > 0) { b.wait -= dt; return; }
+  if (b.wait > 0) { if ((b.wait -= dt) <= 0) b.caught = false; return; }
   let left = Math.min(MZ_BIRD_MAX, MZ_BIRD + 0.005 * lap) * (maze.scare > 0 ? 0.6 : 1) * dt;
   while (left > 0) {
     if (!b.dx && !b.dy) {
@@ -155,7 +155,7 @@ function mzBird(b, dt) {
       let ways = MZ_DIRS.filter(([dx, dy]) => mzOpen(b.x + dx, b.y + dy));
       if (ways.length > 1 && b.last) ways = ways.filter(([dx, dy]) => dx !== -b.last[0] || dy !== -b.last[1]);
       const far = ([dx, dy]) => (Math.abs(b.x + dx - tx) + Math.abs(b.y + dy - ty)) * (maze.scare > 0 ? -1 : 1);
-      const d = Math.random() < (b.i === 2 ? 0.55 : 0.3) ? ways[(Math.random() * ways.length) | 0] : ways.slice().sort((p, q) => far(p) - far(q))[0];
+      const d = b.r() < (b.i === 2 ? 0.55 : 0.3) ? ways[(b.r() * ways.length) | 0] : ways.slice().sort((p, q) => far(p) - far(q))[0];
       [b.dx, b.dy] = d; b.last = d;
     }
     const step = Math.min(left, 1 - b.p); b.p += step; left -= step;
@@ -183,10 +183,10 @@ function updateMaze(dt) {
   for (const b of maze.birds) {
     mzBird(b, dt);
     const [bx, by] = mzPos(b);
-    if (b.wait > 0 && maze.scare > 0 || Math.abs(bx - mx) + Math.abs(by - my) > 0.7) continue;
+    if (b.caught && maze.scare > 0 || Math.abs(bx - mx) + Math.abs(by - my) > 0.7) continue;
     if (maze.scare > 0) {                                // caught: back to its corner for a while
       mzPop('+' + MZ_CATCH, '#7fd0ff'); mzScore(MZ_CATCH); sfx.coin(); haptic(20);
-      Object.assign(b, { x: b.hx, y: b.hy, dx: 0, dy: 0, p: 0, last: null, wait: Math.max(180, maze.scare) });
+      Object.assign(b, { x: b.hx, y: b.hy, dx: 0, dy: 0, p: 0, last: null, caught: true, wait: Math.max(180, maze.scare) });
     } else return endMaze('caught');
   }
   if ((maze.t -= dt) <= 0) endMaze('time');
@@ -220,7 +220,7 @@ function drawMaze() {
   const at = (e) => { const [x, y] = mzPos(e); return [Math.round(x0 + (x + 0.5) * c), Math.round(y0 + (y + 0.5) * c)]; };
   const scared = maze.scare > 0 && (maze.scare > 100 || Math.floor(maze.scare / 10) % 2);
   maze.birds.forEach((b) => {
-    if (b.wait > 0 && maze.scare > 0) return;            // caught: it comes back when the scare is over
+    if (b.caught && maze.scare > 0) return;              // caught: it comes back when the scare is over
     const [x, y] = at(b), img = (HALLOWEEN ? batNightImgs : birdImgs)[Math.floor(flapT / 10) % 2];
     if (b.dx) b.face = -b.dx;                            // (the sprite looks left)
     ctx.save(); ctx.translate(x, 0); ctx.scale(b.face || 1, 1); blit(scared ? tint(img, '#7fd0ff') : img, -14, y - 9, 28, 18); ctx.restore();

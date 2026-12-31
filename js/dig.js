@@ -37,8 +37,8 @@ function startDig() {
 }
 const dgRock = (x, y) => maze.rocks.find((o) => !o.fall && !o.gone && o.x === x && o.y === y);
 const dgIn = (x, y) => x >= 0 && x < DG_COLS && y >= 0 && y < DG_ROWS;
-function dgMole() {                                      // along a row without rocks: the last one never has any
-  const dir = maze.r() < 0.5 ? 1 : -1, free = Array.from({ length: DG_ROWS - 1 }, (_, i) => i + 1).filter((y) => !maze.rocks.some((o) => !o.gone && Math.ceil(o.y) === y)), y = free[(maze.r() * free.length) | 0];
+function dgMole() {                                      // along a row without rocks: the last one only has one while it falls through
+  const dir = maze.r() < 0.5 ? 1 : -1, free = Array.from({ length: DG_ROWS - 1 }, (_, i) => i + 1).filter((y) => !maze.rocks.some((o) => !o.gone && Math.ceil(o.y) === y)), y = free[(maze.r() * free.length) | 0] || DG_ROWS - 1;
   return { dir, y, x: dir > 0 ? -1 : DG_COLS, warn: DG_WARN + 40 * Math.max(0, 5 - lap) };
 }
 function dgPress(dx, dy) { if (!maze.outro) maze.dir = maze.next = [dx, dy]; }

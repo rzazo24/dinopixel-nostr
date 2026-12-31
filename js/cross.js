@@ -60,7 +60,11 @@ function crHurt() {
   if (!--maze.lives) return endMaze('hit');
   const e = maze.me, back = e.y > 4 ? CR_ROWS - 1 : 4;   // the strip it came from
   e.x += Math.round(e.dx * e.p); e.y = back; e.dx = e.dy = e.p = 0; maze.want = null; maze.safe = CR_SAFE;
-  for (let i = 0; !crFree(e.x, e.y); i++) e.x += (i % 2 ? 1 : -1) * (i + 1) * (e.x < CR_COLS / 2 ? -1 : 1);   // something stands there: the nearest free cell
+  if (!crFree(e.x, e.y)) {                               // something stands there: the nearest free cell, rather towards the middle
+    const s = e.x < CR_COLS / 2 ? 1 : -1; let d = 1;
+    while (!crFree(e.x + s * d, e.y) && !crFree(e.x - s * d, e.y)) d++;
+    e.x += crFree(e.x + s * d, e.y) ? s * d : -s * d;
+  }
   sfx.die(); haptic(60);
 }
 function updateCross(dt) {
