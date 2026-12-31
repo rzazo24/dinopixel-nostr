@@ -447,6 +447,9 @@ try {
     return go(5) === go(5) && new Set([1, 2, 3, 4, 5, 6].map(go)).size > 3; })()`));
   t.check('maze: a bird that has not come out yet can be caught; one already caught cannot, until it is back', await ev(`(() => { runSeed = 5; lap = 0; startMaze(); maze.intro = 0; const b = maze.birds[1]; maze.scare = 400; maze.birds[0].wait = 1e4; maze.birds[0].caught = true;
     Object.assign(maze.me, { x: b.x, y: b.y }); maze.food[b.y][b.x] = null; const p = maze.pts; updateMaze(1); const once = maze.pts - p; updateMaze(1); return b.wait > 0 && once === 50 && maze.pts - p === 50 && !maze.end; })()`));
+  t.check('maze: a bird caught with one star is back during the next one, and can be caught again', await ev(`(() => { runSeed = 5; lap = 0; startMaze(); maze.intro = 0; const b = maze.birds[1]; maze.birds[0].wait = 1e4; maze.birds[0].caught = true;
+    const meet = () => { const p = maze.pts; Object.assign(maze.me, { x: b.x, y: b.y, dx: 0, dy: 0, p: 0 }); maze.food[b.y][b.x] = null; updateMaze(1); return maze.pts - p; };
+    maze.scare = 100; const one = meet(), wait = b.wait; maze.scare = MZ_SCARE; const early = meet(); for (let i = 0; i < 400 && b.wait > 0; i++) mzBird(b, 1); return one === 50 && wait === 180 && early === 0 && maze.scare > 0 && meet() === 50 && !maze.end; })()`));
   t.check('crossing: a hit leaves you on the nearest free cell of the strip, wherever the things on it are', await ev(`(() => { startCross(); const m = maze; let bad = 0;
     for (let a = 0; a < 19; a++) for (let b = a + 1; b < 19; b++) for (let c = b + 1; c < 19; c++) for (let d = c + 1; d < 19; d++) { const on = m.steps[0].blocks = new Set([a, b, c, d]);
       for (const x of on) { m.lives = 3; m.top = 0; Object.assign(m.me, { x, y: 3, dx: 0, dy: 0, p: 0 }); crHurt(); let near = 1; while (!crFree(x + near, 4) && !crFree(x - near, 4)) near++; if (m.me.y !== 4 || !crFree(m.me.x, 4) || Math.abs(m.me.x - x) !== near) bad++; } }
