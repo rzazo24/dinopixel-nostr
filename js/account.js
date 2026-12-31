@@ -122,6 +122,7 @@ async function sendPending() {                           // the run that was wai
   if (!pendingRun) { flushQueue(); return; }
   const run = pendingRun; pendingRun = null;
   await sendScore(run);
+  if (runNote) acctMsg.textContent = noteText(runNote);
   if (lastRank && lastRank.all) acctMsg.textContent = L('¡Guardado! Eres el #' + lastRank.all.rank + ' del ranking global.', 'Saved! You are #' + lastRank.all.rank + ' in the global ranking.');
   if (!rankEl.hidden) loadRank(rankBoard);
 }

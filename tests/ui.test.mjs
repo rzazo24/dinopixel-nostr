@@ -937,6 +937,16 @@ try {
   t.check('offline: the run waits, with whose it is', await ev(`JSON.parse(localStorage.getItem('dp-queue')).some((x) => x.pk === __dp.account.pubkey)`));
   await ev(`window.fetch = window.__f; window.dispatchEvent(new Event('online'))`);
   t.check('offline: it is sent when the connection is back', await chrome.waitFor(`localStorage.getItem('dp-queue') === '[]'`, 5000));
+  // the run is reported while it is played, and an odd one waits for somebody to look at it
+  await click('home'); await startRun('dino'); await noObstacles(); await chrome.waitFor('!!runToken', 4000);
+  await click('pause-btn'); await sleep(300);
+  const reported = site.db.get('SELECT * FROM runs ORDER BY at DESC');
+  t.check('run: it is reported to the server, also when it is paused', !!reported && reported.score === Math.floor(await ev('score')) && !reported.odd, reported);
+  await click('resume'); await ev(`score = 300; clearInterval(window.__clr); 1`); site.db.run("UPDATE runs SET odd = 'test'"); await ev(`die()`);
+  t.check('run: an odd record says that it is under review', await chrome.waitFor(`__dp.textBoxes.some((b) => /cord en revisi/.test(b.t))`, 5000) && site.db.get('SELECT score FROM held')?.score === 300, site.db.all('SELECT * FROM held'));
+  await click('rank-btn2'); await chrome.waitFor(`/en revisión.*300/.test(document.getElementById('rank-msg').textContent)`, 4000);
+  t.check('run: the ranking says it too', /en revisión.*300/.test(await text('rank-msg'))); await esc(); site.db.run('DELETE FROM held');
+  t.check('run: addresses for trying things out are not for the ranking', await ev(`['?stage=maze', '?a=1&extras=off', '?test=1', '?season=off'].every((q) => !rankable(q)) && ['', '?duel=1.30.dino.n', '?utm=stage'].every(rankable)`));
   await click('home'); await sleep(200); await click('rank-btn'); await sleep(500);
   await click('rank-del');
   t.check('delete asks for confirmation first', /Seguro/.test(await ev(`document.querySelector('#rank-del span').textContent`)));

@@ -99,7 +99,7 @@ que te lleva a un minijuego; al acabar sales por él y la carrera sigue donde es
   esperar. Son 8 parejas; no hay vidas: solo cuenta el reloj, que se para mientras las ves todas. Desde la segunda vuelta son 9 parejas y, cada dos fallos (cada fallo
   desde la tercera), dos tarjetas se cambian de sitio a la vista.
 
-Para probar uno en concreto: `?stage=maze`, `?stage=cross`, `?stage=chicks`, `?stage=climb`, `?stage=dig`, `?stage=eggs` o `?stage=memo` en la dirección hace que siempre salga ese.
+Para probar uno en concreto: `?stage=maze`, `?stage=cross`, `?stage=chicks`, `?stage=climb`, `?stage=dig`, `?stage=eggs` o `?stage=memo` en la dirección hace que siempre salga ese. Esas partidas no entran en el ranking.
 
 **Monedas y objetos:** las monedas dan 10 puntos y salen en arco sobre algunos cactus (se cogen al saltarlos) o en
 fila tras un obstáculo, a ras de suelo o en alto. Desde 400 puntos aparecen, de vez en cuando, un **escudo** (aguanta
@@ -344,17 +344,32 @@ así que quien la aloja no ve a los jugadores.
 - **En Nostr:** tu mejor puntuación con cada animal se publica como evento `kind 30762`, el
   [borrador de puntuaciones de Gamestr](https://github.com/teamgamestr/gamestr/blob/master/NIP.md), firmado por la **clave del
   juego** y con tu clave pública en `p`. Si lo firmase cada jugador, cualquiera podría publicar la puntuación que quisiera.
-- **Trampas:** no hay protección perfecta en un juego de navegador. El servidor firma cada partida al empezar, comprueba que el
-  tiempo cuadre con la puntuación, acepta cada partida una sola vez y limita los envíos. Frena las trampas casuales, no a
-  alguien decidido.
+- **Trampas:** no hay protección perfecta en un juego de navegador. El servidor firma cada partida al empezar y la acepta una sola vez;
+  el juego le va contando los puntos cada 8 segundos, y no se admite más de lo que se puede ganar en ese tiempo (medido haciendo
+  que el juego se juegue solo sin fallar). Un récord que no cuadra con lo que se ha visto, o de más de 50 000 puntos, queda **en
+  revisión**: ni sale en el ranking ni se publica hasta que alguien lo mira. Frena las trampas fáciles, no un robot hecho a medida.
+  Las partidas con `?stage=`, `?extras=` o `?season=` no cuentan.
 - **Sin conexión:** la puntuación se guarda y se envía cuando vuelva la red.
 - **Privacidad:** se guardan tu clave pública, el nombre y la foto de tu perfil, tus mejores puntuaciones y tu partida. La IP se usa un
-  momento, en memoria, para limitar envíos. *Borrar mis datos* lo elimina todo del servidor y pide a los relés que borren los
+  momento, en memoria, para limitar envíos. *Borrar mis datos* lo elimina todo del servidor (si una cuenta está expulsada del ranking, se conserva solo ese dato) y pide a los relés que borren los
   eventos (NIP-09); los relés suelen hacer caso, pero no se les puede obligar.
 
 El servidor está en [server/](server/): Node 24, SQLite y `nostr-tools`. Endpoints: `GET /api/challenge`, `POST /api/login`,
-`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` y
+`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` y
 `POST /api/delete`.
+
+### Cuidar del ranking
+
+```bash
+./scripts/admin.sh pending            # récords en revisión: quién, cuánto y por qué
+./scripts/admin.sh approve 3          # al ranking y a Nostr
+./scripts/admin.sh reject 3           # se descarta
+./scripts/admin.sh top                # el ranking, con el npub de cada uno
+./scripts/admin.sh remove npub1...    # quita sus puntuaciones (puede seguir jugando)
+./scripts/admin.sh ban npub1... motivo   # las quita y no admite más; unban lo deshace, bans los lista
+```
+
+Al quitar una puntuación publicada se pide a los relés que la borren (NIP-09).
 
 ## Tests
 
@@ -407,7 +422,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v6';   // -> 'dinopixel-nostr-v7', ...
+const CACHE = 'dinopixel-nostr-v7';   // -> 'dinopixel-nostr-v8', ...
 ```
 
 Notas de instalación:

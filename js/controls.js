@@ -128,6 +128,7 @@ function renderMissions() {                                  // the pause menu l
   ul.hidden = !ul.children.length || state !== 'running';
 }
 function setPaused(v) {
+  if (v && !paused) beat();                             // the pause does not count as time played
   paused = v && inGame;
   jumpHeld = false; flyDir = 0; if (sideways()) maze.dir = 0; dgLetGo();
   pauseEl.hidden = !paused;

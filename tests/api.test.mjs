@@ -1,6 +1,8 @@
 // API tests: login, sessions, validation, anti-cheat, weekly + all-time boards, events published on Nostr, delete, limits.
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools';
 import * as R from '../server/rules.mjs';
+import { admin } from '../server/admin.mjs';
+import { nip19 } from 'nostr-tools';
 import { sleep, freePort, suite, startMockRelay, startSite, apiClient } from './lib.mjs';
 
 const t = suite('API');
@@ -100,6 +102,50 @@ try {
   t.check('ranking: old weeks are cleaned up', site.db.get("SELECT count(*) n FROM scores WHERE period <> 'all'").n === 0);
   shift = 0;
 
+  /* ---- runs followed while they are played ---- */
+  {
+  const kim = apiClient(B, { ip: '7.7.7.7' }); await kim.login();
+  const adm = (...a) => admin(site.db, site.app.nostr, a), np = nip19.npubEncode(kim.pubkey);
+  const t0 = shift, wait = (s) => { shift += s * 1000; };
+  // steps: [seconds, score reported]; then the final score, some seconds later
+  const play = async (steps, last, final, o = {}) => { const t = (await kim.get('/api/start')).body.t; for (const [s, pts] of steps) { wait(s); await kim.post('/api/beat', { t, s: pts }); } wait(last); return kim.post('/api/score', { animal: 'dino', score: final, t, ...o }); };
+  const steady = (secs, rate) => Array.from({ length: Math.floor(secs / 8) }, (_, i) => [8, Math.floor((i + 1) * 8 * rate)]);
+  t.check('limits: the best run measured fits in every setup, and what used to pass does not', [[10, 839], [30, 2701], [60, 10529], [120, 29836], [600, 220292]].every(([s, p]) => p < R.limitFor(s, 'dino', 0)) && [[10, 1311], [60, 19436], [120, 47700], [600, 340759]].every(([s, p]) => p < R.limitFor(s, 'peng', 1)) && R.limitFor(3, 'dino', 0) < 800);
+  t.check('limits: they only grow with time', Array.from({ length: 700 }, (_, i) => i).every((s) => R.limitFor(s + 1, 'cat', 0) > R.limitFor(s, 'cat', 0) && R.expertFor(s, 'cat', 0) < R.limitFor(s, 'cat', 0)));
+  const good = await play(steady(96, 140), 4, 13900);
+  t.check('run: a very good one that was followed goes straight to the board', good.body.all?.best === 13900 && !good.body.held, good.body);
+  const pub = () => scores(relayB).filter((e) => e.tags.some((x) => x[0] === 'p' && x[1] === kim.pubkey)).length;
+  await until(() => pub() === 1);
+  const idle = await play([], 600, 60000);
+  t.check('run: waiting ten minutes and sending a number is held, not published', idle.body.held === true && (await kim.get('/api/ranking')).body.me.s === 13900 && pub() === 1, idle.body);
+  t.check('run: the player is told, nobody else is', (await kim.get('/api/ranking')).body.held === 60000 && (await anon.get('/api/ranking')).body.held === null);
+  t.check('run: a jump half way is noticed', (await play([[8, 500], [8, 900], [8, 40000], [8, 41000]], 300, 41500, { animal: 'cat' })).body.held === true && /a jump of 39100 points in 8 s/.test(adm('pending')));
+  t.check('run: so is a score that goes down, or one far from the last report', (await play([[8, 900], [8, 300], [8, 1000]], 30, 1500, { animal: 'dog' })).body.held === true && (await play(steady(80, 20), 2, 30000, { animal: 'fox', hard: true })).status === 200 && /the score went down/.test(adm('pending')) && /a jump at the end|too good/.test(adm('pending')));
+  t.check('run: a long pause changes nothing', (await play([[8, 700], [900, 720], [8, 1500], [8, 2300]], 4, 2500, { animal: 'frog' })).body.animal?.best === 2500);
+  t.check('run: a short one without a single report is fine (no signal)', (await play([], 25, 1400, { animal: 'hedge' })).body.animal?.best === 1400);
+  t.check('run: a held one that would not be a record is not kept', (await play([], 600, 1300, { animal: 'hedge' })).body.held === undefined);
+  const tb = (await kim.get('/api/start')).body.t;
+  t.check('beat: bad ones are refused', (await kim.post('/api/beat', { t: 'x', s: 1 })).status === 400 && (await kim.post('/api/beat', { t: tb, s: -1 })).status === 400 && (await kim.post('/api/beat', { t: tb, s: 1.5 })).status === 400 && (await anon.post('/api/beat', { t: tb, s: 10 })).status === 200);
+  // the owner's commands
+  const num = (re) => (adm('pending').split('\n').find((x) => re.test(x)) || '').split('.')[0];
+  t.check('admin: the list says who, what and why', new RegExp('60000 with dino - .*' + np + '\\n.*Why: too good for the time followed').test(adm('pending')), adm('pending'));
+  adm('reject', num(/41500 with cat/));
+  t.check('admin: a rejected one is gone', !/41500/.test(adm('pending')) && (await kim.get('/api/ranking?board=cat')).body.me === null);
+  adm('approve', num(/60000 with dino/)); await site.app.nostr.flush();
+  t.check('admin: an approved one goes on the board and to Nostr', (await kim.get('/api/ranking')).body.me.s === 60000 && await until(() => scores(relayB).some((e) => Object.fromEntries(e.tags).score === '60000')));
+  t.check('admin: wrong orders do nothing', ['approve', 'ban', 'dance'].every((c) => { try { adm(c, 'zzz'); return false; } catch { return true; } }));
+  adm('ban', np, 'made', 'up'); await site.app.nostr.flush();
+  t.check('admin: a ban takes everything away, asks relays to delete it, and accepts no more', (await anon.get('/api/ranking')).body.rows.every((r) => r.pk !== kim.pubkey) && !adm('pending').includes(np) && await until(() => relayB.events.some((e) => e.kind === 5 && e.tags.some((x) => x[1]?.includes(kim.pubkey))))
+    && (await play([], 20, 100)).body.error === 'out' && (await kim.get('/api/ranking')).body.out === true && /made up/.test(adm('bans')));
+  await kim.post('/api/delete', {}); await kim.post('/api/login', { event: await kim.signLogin((x) => ({ ...x, created_at: x.created_at + Math.round(shift / 1000) })) });
+  t.check('admin: deleting your data does not lift it; unban does', (await play([], 20, 100)).status === 403 && /again/.test(adm('unban', np)) && (await play([], 20, 100)).status === 200);
+  adm('remove', np);
+  t.check('admin: remove takes the scores away, and they can go on playing', (await kim.get('/api/ranking')).body.me === null && (await play([], 20, 100)).status === 200);
+  adm('remove', np); shift += 864e5; site.app.sweep();
+  t.check('runs left half way are cleaned up', site.db.get('SELECT count(*) n FROM runs').n === 0);
+  shift = t0; await until(() => site.db.get('SELECT count(*) n FROM outbox').n === 0);
+  }
+
   /* ---- progress saved in the account ---- */
   const save = (c, runs, rev, bases = [], more = {}) => c.post('/api/save', { data: { v: 1, keys: { 'dp-stats': JSON.stringify({ runs }) } }, rev: rev.repeat(16), bases: bases.map((x) => x.repeat(16)), ...more });
   const runsOf = (d) => JSON.parse(d.keys['dp-stats']).runs;
@@ -118,10 +164,11 @@ try {
 
   /* ---- delete ---- */
   await until(() => site.db.get('SELECT count(*) n FROM outbox').n === 0);
+  const ofAna = (e) => e.kind === 5 && e.tags.some((x) => x[1]?.includes(ana.pubkey));
   const del = await ana.post('/api/delete', {});
   t.check('delete: removes the scores and closes the session', del.body.ok && (await anon.get('/api/ranking')).body.rows.every((r) => r.pk !== ana.pubkey) && ana.cookie === '' && !site.db.get('SELECT 1 FROM players WHERE pubkey = ?', ana.pubkey) && !site.db.get('SELECT 1 FROM saves WHERE pubkey = ?', ana.pubkey));
-  t.check('delete: asks the relays to delete what was published', await until(() => relayB.events.some((e) => e.kind === 5)));
-  const d5 = relayB.events.find((e) => e.kind === 5);
+  t.check('delete: asks the relays to delete what was published', await until(() => relayB.events.some(ofAna)));
+  const d5 = relayB.events.find(ofAna);
   t.check('delete: exactly that player\'s events', d5.pubkey === site.gamePubkey && d5.tags.filter((x) => x[0] === 'a').map((x) => x[1]).sort().join() === ['cat', 'dog'].map((a) => `30762:${site.gamePubkey}:dinopixel:${ana.pubkey}:${a}`).join(), d5.tags);
   await ana.login(); await ana.submit({ animal: 'cat', score: 33 });
   t.check('delete: a record made afterwards is dated after the deletion', await until(() => scores(relayB).some((e) => Object.fromEntries(e.tags).score === '33' && e.created_at > d5.created_at)));

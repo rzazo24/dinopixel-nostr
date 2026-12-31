@@ -13,7 +13,7 @@ let recordBeat = false, duelBeat = false;                // "Nuevo récord!" / "
 let runSeed = 0, spawnN = 0, rand = Math.random;         // this run's course (see duel.js): every spawn draws from its own stream
 let items = [], coinsRun = 0, coinsMissed = 0, magnetT = 0, starT = 0, slowT = 0;   // pickups (see addItems); coins that went by uncollected
 let banner = { text: '', t: 0 }, newlyUnlocked = [];
-let runToken = null, lastRank = null, pendingRun = null;
+let runToken = null, lastRank = null, pendingRun = null, runNote = '';   // runNote: why a run did not go straight to the board ('held', 'out')
 let biome = 0, biomePrev = 0, biomeT = 1, gear = 'none';   // gear: the accessory worn this run (fixed at the start)   // online ranking (see the ranking section below)
 let bufT = 0, shakeT = 0, popups = [], combo = 0, patternQ = [];
 let missions = [], runBest = {}, boss = null, bossZone = -1;
@@ -138,7 +138,7 @@ function start() {
     score = zenZone * BIOME_LEN; zoneNo = zenZone; lap = look = lookPrev = lapOf(zenZone); biome = biomePrev = zoneAt(zenZone); mile = Math.floor(score / 100); bossZone = zenZone;
     missions = []; perkDue = EXTRAS_ON && lap > 0;         // starting in a later lap: with a perk, as if you had run there
     banner = { text: L('Modo zen', 'Zen mode'), t: 150 };
-  } else startMissions();
+  } else { startMissions(); if (!RANKED) banner = { text: L('De prueba: no cuenta para el ranking', 'Just a test: not for the ranking'), t: 200 }; }
   tipQ = []; tipShow = null;
   tip('jump'); if (stats.runs > 0 && missions.length) tip('missions');
   if (runMode === 'hard') banner = { text: L('Modo difícil', 'Hard mode'), t: 150 };
@@ -147,7 +147,7 @@ function start() {
   if (duel) banner = { text: L('Duelo: supera los ' + duel.score + ' de ' + duel.name, 'Duel: beat the ' + duel.score + ' of ' + duel.name), t: 200 };
   state = 'running';
   stopMusic(0.05); startMusic(true);
-  lastRank = null;
+  lastRank = null; runNote = '';
   runToken = null;
   showShare(false);
   api('/api/start').then((r) => { if (r.ok && r.data.t) runToken = r.data.t; });   // signed token: lets the server check run time vs score

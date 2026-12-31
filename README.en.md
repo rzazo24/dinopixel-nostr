@@ -341,16 +341,31 @@ your position). Names and pictures come from Nostr profiles; pictures go through
 - **On Nostr:** your best score with each animal is published as a `kind 30762` event,
   [Gamestr's score draft](https://github.com/teamgamestr/gamestr/blob/master/NIP.md), signed by the **game's key** and with your
   public key in `p`. If players signed them, anyone could publish any score.
-- **Cheating:** there is no perfect protection in a browser game. The server signs each run when it starts, checks that the time gone
-  by fits the score, takes each run once and limits submissions. It stops casual cheating, not someone determined.
+- **Cheating:** there is no perfect protection in a browser game. The server signs each run when it starts and takes it once; the game
+  reports its points every 8 seconds, and no more is accepted than can be earned in that time (measured by letting the game play itself
+  without failing). A record that does not fit what was seen, or above 50,000 points, goes **under review**: it is neither on the board
+  nor published until somebody looks at it. It stops easy cheating, not a purpose-built bot. Runs with `?stage=`, `?extras=` or `?season=` do not count.
 - **Offline:** the score is kept and sent when the network is back.
 - **Privacy:** we store your public key, your profile's name and picture, your best scores and your progress. The IP is used for a moment, in
-  memory, to limit submissions. *Delete my data* removes everything from the server and asks relays to delete the events (NIP-09);
+  memory, to limit submissions. *Delete my data* removes everything from the server (if an account is banned from the ranking, only that fact is kept) and asks relays to delete the events (NIP-09);
   relays usually do, but nobody can make them.
 
 The server is in [server/](server/): Node 24, SQLite and `nostr-tools`. Endpoints: `GET /api/challenge`, `POST /api/login`,
-`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` and
+`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` and
 `POST /api/delete`.
+
+### Looking after the ranking
+
+```bash
+./scripts/admin.sh pending            # records under review: who, how much and why
+./scripts/admin.sh approve 3          # to the board and to Nostr
+./scripts/admin.sh reject 3           # thrown away
+./scripts/admin.sh top                # the board, with everybody's npub
+./scripts/admin.sh remove npub1...    # takes their scores away (they can go on playing)
+./scripts/admin.sh ban npub1... why   # takes them away and accepts no more; unban undoes it, bans lists them
+```
+
+When a published score is taken away, relays are asked to delete it (NIP-09).
 
 ## Tests
 
@@ -402,7 +417,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v6';   // -> 'dinopixel-nostr-v7', ...
+const CACHE = 'dinopixel-nostr-v7';   // -> 'dinopixel-nostr-v8', ...
 ```
 
 Install notes:

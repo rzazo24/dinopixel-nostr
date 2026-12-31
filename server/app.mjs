@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { verifyEvent } from 'nostr-tools';
 import * as R from './rules.mjs';
 import { createNostr } from './nostr.mjs';
+import { dropScores, holdScore, isOut, isRecord, oddity, putScore } from './scores.mjs';
 
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 const SESSION_MS = 180 * 24 * 3600 * 1000;
@@ -39,6 +40,7 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
     for (const [k, h] of hits) if (h.until <= t) hits.delete(k);
     db.run('DELETE FROM used WHERE expires < ?', t);
     db.run('DELETE FROM sessions WHERE expires < ?', t);
+    db.run('DELETE FROM runs WHERE expires < ?', t);
     db.run("DELETE FROM scores WHERE period <> 'all' AND period < ?", R.weekInfo(t - 2 * R.WEEK_MS).id);
   }
 
@@ -122,24 +124,40 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
       if (!R.ANIMALS.includes(animal) || !Number.isInteger(score) || score < 1 || score > R.MAX_SCORE) return [400, { error: 'invalid' }];
       const tok = tokens.read('run', b.t, R.RUN_TTL_MS);
       if (!tok) return [403, { error: 'token' }];
-      const seconds = (now() - tok.ts) / 1000;
-      if (score > R.MAX_RATE * seconds + R.SLACK) return [422, { error: 'too_fast' }];
-      if (limited('score:' + pk, 60) || limited('scoreip:' + ipOf(req), 150)) return [429, { error: 'rate' }];
+      const at = now(), seconds = (at - tok.ts) / 1000;
       const gear = R.GEAR.includes(b.gear) ? b.gear : null, hard = b.hard === true ? 1 : 0, upg = b.upg === true ? 1 : 0;
-      const wk = R.weekInfo(now());
-      const fresh = db.tx(() => {
-        if (!spend(tok.nonce, R.RUN_TTL_MS)) return false;
-        const best = (period, board) => db.run(`INSERT INTO scores (period, board, pubkey, score, animal, gear, hard, upg, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT (period, board, pubkey) DO UPDATE SET score = excluded.score, animal = excluded.animal, gear = excluded.gear, hard = excluded.hard, upg = excluded.upg, at = excluded.at
-          WHERE excluded.score > scores.score`, period, board, pk, score, animal, gear, hard, upg, now()) === 1;
-        best('all', 'all'); best(wk.id, 'all'); best(wk.id, animal);
-        if (best('all', animal)) nostr.queueScore(pk, { animal, score, hard, seconds: Math.round(seconds) });
-        return true;
+      if (score > R.limitFor(seconds, animal, hard)) return [422, { error: 'too_fast' }];
+      if (isOut(db, pk)) return [403, { error: 'out' }];
+      if (limited('score:' + pk, 60) || limited('scoreip:' + ipOf(req), 150)) return [429, { error: 'rate' }];
+      const run = { animal, score, gear, hard, upg, seconds: Math.round(seconds), at }, wk = R.weekInfo(at);
+      const how = db.tx(() => {
+        if (!spend(tok.nonce, R.RUN_TTL_MS)) return 'used';
+        const { why, covered } = oddity(db.get('SELECT * FROM runs WHERE nonce = ?', tok.nonce), run, at);
+        db.run('DELETE FROM runs WHERE nonce = ?', tok.nonce);
+        if (!isRecord(db, pk, run)) return 'ok';
+        if (why) { holdScore(db, pk, run, covered, why); return 'held'; }
+        putScore(db, nostr, pk, run);
+        return 'ok';
       });
-      if (!fresh) return [409, { error: 'used' }];
+      if (how === 'used') return [409, { error: 'used' }];
+      if (how === 'held') return [200, { ok: true, held: true }];
       nostr.flush();
       return [200, { ok: true, all: standing('all', 'all', pk), animal: standing('all', animal, pk),
         week: { all: standing(wk.id, 'all', pk), animal: standing(wk.id, animal, pk), endsAt: wk.end } }];
+    },
+    // { t, s }: the score of the run being played, every few seconds. No account needed, like the token. Nothing is refused here: what does not
+    // add up is noted, and weighs when the score is sent.
+    'POST /api/beat': (req, res, b) => {
+      if (limited('beat:' + ipOf(req), 1800)) return [429, { error: 'rate' }];
+      const tok = tokens.read('run', b.t, R.RUN_TTL_MS), t = now();
+      if (!tok || !Number.isInteger(b.s) || b.s < 0 || b.s > R.MAX_SCORE) return [400, { error: 'invalid' }];
+      if (db.get('SELECT 1 FROM used WHERE nonce = ?', tok.nonce)) return [409, { error: 'used' }];
+      const x = db.get('SELECT * FROM runs WHERE nonce = ?', tok.nonce) || { at: tok.ts, score: 0, seconds: 0, odd: null };
+      const since = (t - x.at) / 1000, step = b.s - x.score;
+      const odd = x.odd || (step < 0 ? 'the score went down' : step > R.stepFor(since) ? `a jump of ${step} points in ${Math.round(since)} s` : null);
+      db.run('INSERT INTO runs (nonce, at, score, seconds, odd, expires) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (nonce) DO UPDATE SET at = excluded.at, score = excluded.score, seconds = excluded.seconds, odd = excluded.odd',
+        tok.nonce, t, b.s, x.seconds + Math.min(R.GAP_MAX, since), odd, tok.ts + R.RUN_TTL_MS);
+      return [200, { ok: true }];
     },
 
     'GET /api/ranking': (req, res, b, query) => {
@@ -152,7 +170,8 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
       const rows = db.all(sql + ' ORDER BY s.score DESC, s.at LIMIT ?', period, board, R.TOP).map((x, i) => row(x, i + 1));
       const at = me && standing(period, board, me);
       return [200, { board, period: weekly ? 'week' : 'all', total: db.get('SELECT count(*) n FROM scores WHERE period = ? AND board = ?', period, board).n, rows,
-        me: at ? row(db.get(sql + ' AND s.pubkey = ?', period, board, me), at.rank) : null, endsAt: weekly ? wk.end : null }];
+        me: at ? row(db.get(sql + ' AND s.pubkey = ?', period, board, me), at.rank) : null, endsAt: weekly ? wk.end : null,
+        held: me ? db.get('SELECT max(score) s FROM held WHERE pubkey = ?', me).s : null, out: !!me && isOut(db, me) }];
     },
 
     // the player's progress. ?have=<rev>: do not send again a copy the device already has
@@ -180,8 +199,7 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
       const s = session(req);
       if (!s) return [401, { error: 'login' }];
       const removed = db.tx(() => {
-        nostr.queueDeletion(s.pubkey);
-        const n = db.run('DELETE FROM scores WHERE pubkey = ?', s.pubkey);
+        const n = dropScores(db, nostr, s.pubkey);                // (a ban stays: or deleting your data would lift it)
         db.run('DELETE FROM saves WHERE pubkey = ?', s.pubkey);
         db.run('DELETE FROM players WHERE pubkey = ?', s.pubkey);
         db.run('DELETE FROM sessions WHERE pubkey = ?', s.pubkey);

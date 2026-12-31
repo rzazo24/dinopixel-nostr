@@ -16,6 +16,12 @@ export function openDb(file) {
     CREATE TABLE IF NOT EXISTS published (d TEXT PRIMARY KEY, pubkey TEXT NOT NULL, created_at INTEGER NOT NULL, live INTEGER NOT NULL) STRICT;
     -- each player's progress, as the game sends it; rev names the copy, so an old device cannot run over a newer one
     CREATE TABLE IF NOT EXISTS saves (pubkey TEXT PRIMARY KEY, rev TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+    -- runs being played, as the game reports them: seconds counts only the time covered by reports; odd: something did not add up
+    CREATE TABLE IF NOT EXISTS runs (nonce TEXT PRIMARY KEY, at INTEGER NOT NULL, score INTEGER NOT NULL, seconds REAL NOT NULL, odd TEXT, expires INTEGER NOT NULL) STRICT;
+    -- records that somebody has to look at before they count: the best one of each player and animal
+    CREATE TABLE IF NOT EXISTS held (id INTEGER PRIMARY KEY, pubkey TEXT NOT NULL, animal TEXT NOT NULL, score INTEGER NOT NULL, gear TEXT, hard INTEGER NOT NULL, upg INTEGER NOT NULL,
+      seconds INTEGER NOT NULL, covered INTEGER NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE (pubkey, animal)) STRICT;
+    CREATE TABLE IF NOT EXISTS bans (pubkey TEXT PRIMARY KEY, why TEXT, at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, event TEXT NOT NULL, since INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL) STRICT;
   `);
   if (!db.prepare('PRAGMA table_info(scores)').all().some((c) => c.name === 'upg')) db.exec('ALTER TABLE scores ADD COLUMN upg INTEGER NOT NULL DEFAULT 0');   // added on 2026-12-31: made with upgrades

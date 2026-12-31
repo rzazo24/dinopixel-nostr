@@ -24,6 +24,10 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
 - [server/app.mjs](server/app.mjs) routes, [rules.mjs](server/rules.mjs) pure rules (animals must match `ANIMALS` in sprites.js),
   [nostr.mjs](server/nostr.mjs) events and outbox. SQLite is the truth for the boards; Nostr gets the all-time best per animal
   (kind 30762, `d` = `dinopixel:<pubkey>:<animal>`), signed by the game.
+- Anti-cheat: the game reports its score every 8 s (`beat` in ranking.js, table `runs`); LIMIT and EXPERT in rules.mjs come from measuring the game
+  playing itself. **If a change makes points come faster (speed, combos, coins, prizes), measure again**, or good players end up under review.
+  [server/scores.mjs](server/scores.mjs) decides; [server/admin.mjs](server/admin.mjs) are the owner's commands.
+- Changes are made only in this game: dinopixel-game (the original) is not modified from here.
 - Names and pictures come from strangers' profiles: always text nodes, always `cleanName`, pictures only through `/avatar`.
 - The CSP lives in [deploy/dino.caddy.template](deploy/dino.caddy.template) and the tests apply it: no inline scripts, nothing from other origins.
 - Progress saves in the account ([js/cloud.js](js/cloud.js), table `saves`): each copy has a random `rev`, and the server refuses one that does not follow

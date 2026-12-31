@@ -25,11 +25,19 @@ async function api(path, body) {
 }
 const retryable = (r) => r.status === 0 || (r.status >= 500 && r.status !== 503);   // 503 = ranking not configured: don't retry
 
+// Addresses that change the game to try things out (always the same stage, no bosses...) are not for the ranking. (Tests run on localhost.)
+const rankable = (q) => !/[?&](stage|extras|season|test)\b/.test(q);
+const RANKED = rankable(location.search) || location.hostname === 'localhost';
+const onRecord = () => RANKED && runMode !== 'zen' && !duel;   // a run that can enter the ranking
+// The server follows the run: a score that nobody saw grow does not enter just like that (see server/rules.mjs).
+const BEAT_MS = 8000;
+function beat() { if (runToken && inGame && state === 'running' && onRecord()) api('/api/beat', { t: runToken, s: Math.floor(score) }); }
+setInterval(() => { if (!paused) beat(); }, BEAT_MS);
+
 function submitRun() {
   const sc = Math.floor(score);
   if (sc < 20 || !runToken) return;                 // trivial runs and runs without a server token are not ranked
-  if (runMode === 'zen') return;                   // zen runs are never ranked
-  if (duel) return;                                // nor duels: their course is known and can be practised
+  if (!onRecord()) return;                         // zen runs are never ranked; nor duels: their course is known and can be practised
   const run = { animal: animal.id, gear, hard: runMode === 'hard', upg: UPGRADES.some((u) => upg[u.id] > 0), score: sc, t: runToken };
   runToken = null;
   if (!account) {
@@ -45,7 +53,9 @@ function submitRun() {
 async function sendScore(run) {
   const pk = account && account.pubkey;
   const r = await api('/api/score', run);
-  if (r.ok) {
+  runNote = r.data.held ? 'held' : r.data.error === 'out' ? 'out' : '';
+  if (r.ok && r.data.held) flushQueue();             // somebody has to look at it first
+  else if (r.ok) {
     lastRank = r.data;
     if (r.data.all && r.data.all.rank <= 3) stats.podium = 1;
     if (r.data.week && r.data.week.all.rank === 1) stats.weekwin = 1;
@@ -55,6 +65,7 @@ async function sendScore(run) {
   else if (r.status === 401) { sessionLost(); pendingRun = run; }
   else if (pk && retryable(r)) queueRun(run, pk);
 }
+const noteText = (k) => (k === 'held' ? L('Récord en revisión: saldrá cuando se compruebe', 'Record under review: it will show once checked') : L('Esta cuenta no puede entrar en el ranking', 'This account cannot enter the ranking'));
 function readQueue() {
   try { const q = JSON.parse(store.get('dp-queue', '[]')); return Array.isArray(q) ? q : []; } catch { return []; }
 }
@@ -129,6 +140,7 @@ function countdown(ts) {
 }
 function renderRank(d) {
   rankBody.replaceChildren();
+  if (d.held || d.out) rankMsg.textContent = d.out ? noteText('out') : noteText('held') + ' (' + d.held + ')';
   if (!d.rows.length) {
     const p = document.createElement('p'); p.className = 'note'; p.textContent = rankPeriod === 'week' ? L('Esta semana aún no hay puntuaciones. ¡Sé el primero!', 'No scores yet this week. Be the first!') : L('Aún no hay puntuaciones. ¡Sé el primero!', 'No scores yet. Be the first!');
     rankBody.appendChild(p);

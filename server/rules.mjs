@@ -6,11 +6,31 @@ export const ANIMALS = ['dino', 'cat', 'dog', 'bunny', 'chick', 'peng', 'frog', 
 export const GEAR = ['boots', 'scarf', 'collar', 'goggles'];      // shop accessories (shown next to the animal)
 export const TOP = 20;
 export const MAX_SCORE = 999999;
-// Anti-cheat: no animal can earn more than this many points per second (penguin x combo x3 in hard mode is ~485, ~650 with a star).
-export const MAX_RATE = 900;
-export const SLACK = 100;
 export const RUN_TTL_MS = 24 * 3600 * 1000;
 export const validBoard = (b) => b === 'all' || ANIMALS.includes(b);
+
+/* ---- what a run can score ---- */
+// Measured by letting the game play itself without ever failing, 10 minutes with each setup (2026-12-31). [seconds, points], and points per second from
+// the last one on. LIMIT is above the best of them (every obstacle a near miss, every coin taken, all the upgrades): more is impossible. EXPERT is
+// what an excellent player gets: more is worth a look before it goes on the board.
+const LIMIT = { at: [[0, 150], [10, 1100], [20, 2000], [30, 3600], [60, 13500], [90, 25000], [120, 38000]], then: 480 };
+const EXPERT = { at: [[0, 150], [10, 800], [20, 1700], [30, 2700], [60, 9500], [90, 18000], [120, 25000], [180, 45000]], then: 340 };
+const LATE = 3;                                                   // seconds: the token may be asked for a moment after the run starts
+export const REVIEW_OVER = 50000;                                 // these are few: somebody looks at them all
+function curve({ at, then }, t) {
+  const last = at[at.length - 1];
+  if (t >= last[0]) return last[1] + (t - last[0]) * then;
+  const i = at.findIndex((p) => p[0] > t), [a, x] = at[i - 1], [b, y] = at[i];
+  return x + (y - x) * (t - a) / (b - a);
+}
+const setup = (animal, hard) => (animal === 'peng' ? 1.45 : 1) * (hard ? 1.3 : 1);
+export const limitFor = (seconds, animal, hard) => curve(LIMIT, seconds + LATE) * setup(animal, hard);
+export const expertFor = (seconds, animal, hard) => curve(EXPERT, seconds + LATE) * setup(animal, hard);
+// While you play, the game reports its score every BEAT seconds. Each report is worth, as time played, what has gone by since the last one, up to
+// GAP_MAX: waiting with the game closed, or sending a number out of nowhere, adds nothing.
+export const GAP_MAX = 20;
+/** The most that fits between two reports (a boss beaten with a combo pays at once). The report does not say animal nor mode: the widest. */
+export const stepFor = (seconds) => (2000 + 700 * Math.min(GAP_MAX, seconds)) * 1.9;
 
 /* ---- signed tokens: stateless; each use ('run', 'login') has its own signature, so one cannot stand in for the other ---- */
 export function tokens(secret, now = Date.now) {
