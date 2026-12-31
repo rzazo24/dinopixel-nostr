@@ -371,7 +371,7 @@ The ranking works, with its database in memory and no relays: nothing is publish
 It builds the API's container ([deploy/compose.yml](deploy/compose.yml)), with no published ports, copies the site and adds its block to
 the relay's Caddy, which validates before reloading. The first time it creates the game's key in `~/.config/dinopixel/key` (showing only
 the public one); data lives in `~/.local/share/dinopixel`. **Back up both**: without the key, published records can no longer be updated
-or deleted.
+or deleted. [scripts/backup.sh](scripts/backup.sh) saves both (the key in the clear) and says how to restore them.
 
 ## PWA: releasing a new version
 

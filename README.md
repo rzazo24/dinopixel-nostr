@@ -374,7 +374,8 @@ Incluye el ranking, con la base de datos en memoria y sin relés: no se publica 
 Construye el contenedor de la API ([deploy/compose.yml](deploy/compose.yml)), sin puertos publicados, copia el sitio y añade su
 bloque al Caddy del relé, que valida antes de recargar. La primera vez crea la clave del juego en `~/.config/dinopixel/key`
 (solo enseña la pública); los datos van en `~/.local/share/dinopixel`. **Haz copia de las dos cosas**: sin la clave no se
-pueden actualizar ni borrar los récords ya publicados.
+pueden actualizar ni borrar los récords ya publicados. [scripts/backup.sh](scripts/backup.sh) guarda ambas (la clave, en claro) y explica
+cómo restaurarlas.
 
 ## PWA: publicar una versión nueva
 
