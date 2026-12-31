@@ -61,7 +61,7 @@ const HELP = {
       'Cada partida trae <em>3 misiones</em> (míralas en la pausa) que dan monedas al cumplirlas.',
       'Cada semana hay <em>3 retos semanales</em> (botón <em>Reto</em> del menú) que suman todas tus partidas de la semana y dan 300–400 monedas.',
       'Un <em>fantasma</em> de tu animal corre donde acaba tu récord: si lo adelantas, ¡nuevo récord!',
-      'Al terminar una partida, <em>Retar a un amigo</em> manda un enlace con tu puntuación: tu amigo corre el <em>mismo recorrido</em> con tu silueta marcando dónde acabaste. Los duelos no entran en el ranking.',
+      'Al terminar una partida, <em>Retar a un amigo</em> manda un enlace con tu puntuación: tu amigo corre el <em>mismo recorrido</em> con tu silueta marcando dónde acabaste. Los duelos no entran en el ranking. Con <em>Publicar en Nostr</em> retas a todo el mundo: ves la nota antes de firmarla.',
       'Al final de cada zona llega un <em>jefe</em>: una oleada de su obstáculo móvil (tormenta de arena, avalancha, hora punta...). Llega a la zona siguiente para superarlo: <em>+100 puntos</em>.',
       '<em>Jefes en persona:</em> cada 40 segundos de carrera o más, el jefe sale él mismo, con sus propios ataques. Una <em>franja roja</em> avisa por dónde: si es baja, salta; si es alta, quédate en el suelo. Coge la <em>bomba</em> que se le escapa y se la devuelves: pierde un ataque y suelta el doble de monedas. Su premio se <em>multiplica por tu combo</em>.',
       '<em>Fase especial:</em> al superar el jefe de la segunda zona (3000 puntos) se abre un <em>portal</em> que te lleva a un minijuego, y después otro cada 2 minutos de carrera o más, siempre tras un jefe. Se turnan siete, de 40 segundos: si te pillan, la carrera sigue y conservas lo ganado.',
@@ -95,7 +95,7 @@ const HELP = {
       'Every run brings <em>3 missions</em> (see them in the pause menu) that pay coins when done.',
       'Every week there are <em>3 weekly challenges</em> (<em>Daily</em> button in the menu) that add up all your runs of the week and give 300–400 coins.',
       'A <em>ghost</em> of your animal runs where your record ends: overtake it for a new record!',
-      'After a run, <em>Challenge a friend</em> sends a link with your score: your friend runs the <em>same course</em>, with your silhouette marking where you ended. Duels do not enter the ranking.',
+      'After a run, <em>Challenge a friend</em> sends a link with your score: your friend runs the <em>same course</em>, with your silhouette marking where you ended. Duels do not enter the ranking. <em>Post on Nostr</em> challenges everybody: you see the note before signing it.',
       'At the end of each zone a <em>boss</em> arrives: a wave of its moving obstacle (sandstorm, avalanche, rush hour...). Reach the next zone to beat it: <em>+100 points</em>.',
       '<em>Bosses in person:</em> every 40 seconds of running or more, the boss itself comes out, with its own attacks. A <em>red strip</em> shows where: if it is low, jump; if it is high, stay on the ground. Catch the <em>bomb</em> it lets slip to throw it back: it loses an attack and drops twice the coins. Its prize is <em>multiplied by your combo</em>.',
       '<em>Bonus stage:</em> beating the second zone\'s boss (3000 points) opens a <em>portal</em> to a minigame, and later to another one every 2 minutes of running or more, always after a boss. Seven of them take turns, 40 seconds each: if you get caught, the run goes on and you keep what you got.',
@@ -147,7 +147,7 @@ $('help-btn2').addEventListener('click', openHelp);
 const shareBtn = $('share-btn');
 let shareWanted = false;                            // a run just ended and is worth sharing
 const shareLabel = () => (runMode === 'zen' ? L('Compartir', 'Share') : L('Retar a un amigo', 'Challenge a friend'));   // zen runs have no score worth a duel
-function refreshShare() { shareBtn.querySelector('span').textContent = shareLabel(); shareBtn.hidden = !(shareWanted && !paused); }   // hidden behind the pause menu
+function refreshShare() { shareBtn.querySelector('span').textContent = shareLabel(); shareBtn.hidden = !(shareWanted && !paused); $('post-btn').hidden = shareBtn.hidden || runMode === 'zen'; }   // hidden behind the pause menu
 function showShare(on) { shareWanted = on; refreshShare(); }
 function flashShare(msg) {
   const span = shareBtn.querySelector('span');

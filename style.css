@@ -432,13 +432,14 @@ i[data-icon] { display: inline-flex; vertical-align: middle; --c: 2px; }
 .lb td { text-transform: uppercase; }
 
 /* ---------- share button, ranking footer ---------- */
-#share-btn {
+#share-row {
   position: absolute;
   left: 0; right: 0;
-  margin: 0 auto;
-  width: max-content;
   bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 18px;
+  pointer-events: none;                                  /* (only its buttons: a tap beside them starts a new run) */
 }
+#share-row > * { pointer-events: auto; }
 .rank-actions { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .rank-privacy { margin: 0; font-size: 7px; line-height: 1.6; opacity: .7; text-align: center; }
 @media (max-height: 500px) { .rank-privacy { font-size: 6px; } }
@@ -630,7 +631,7 @@ main { position: relative; z-index: 1; }
 #acct-body h3 { margin: 16px 0 8px; }
 #acct-body .row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin: 6px 0 10px; }
 #acct-body .nickrow { margin-bottom: 16px; }
-#acct-body button:disabled { opacity: .5; }
+#acct-body button:disabled, #post-body button:disabled { opacity: .5; }
 #acct-body a.small { text-decoration: none; }
 #acct-body .acct-name { font-size: 12px; color: var(--accent); overflow-wrap: anywhere; }
 #acct-msg a { color: inherit; }
@@ -654,3 +655,17 @@ main { position: relative; z-index: 1; }
 .saves { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 24px; }
 .saves > div { flex: 1 1 200px; max-width: 250px; }
 .saves .small { justify-content: center; margin-bottom: 10px; }
+
+/* ---------- posting a challenge ---------- */
+.keep { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 auto 10px; font-size: 8px; line-height: 1.6; text-align: left; cursor: pointer; }
+.keep input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
+#acct-signer .small { margin-left: 8px; }
+#post-body { text-align: center; font-size: 9px; line-height: 2; }
+#post-body p { margin: 0 0 8px; }
+#post-text {
+  display: block; box-sizing: border-box; width: 100%; padding: 10px; resize: none; font: 14px/1.5 system-ui, sans-serif; color: var(--ink); background: #151837; border: 0; border-radius: 0; outline: 0;
+  -webkit-user-select: text; user-select: text;
+}
+#post-text:focus { box-shadow: 0 0 0 3px var(--accent); }
+#post-body .post-link { margin: 6px 0 14px; font: 12px/1.4 system-ui, sans-serif; color: #7fd0ff; overflow-wrap: anywhere; }
+#post-body .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }

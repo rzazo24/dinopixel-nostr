@@ -300,15 +300,24 @@ turned off; turning them back on replays the tutorial.
 - **`bunker://` address** (NIP-46), pasted by hand. It is not kept.
 
 You sign **once**: a `kind 27235` event (NIP-98) that is only good for this site, for 10 minutes and one time. The server answers
-with a session cookie (`HttpOnly`, `SameSite=Strict`; 180 days since last use), so the signer is not needed while you play. The
-game cannot post anything as you. With [HiveScope Bunker](https://github.com/rzazo24/hivescope-bunker), a connection that signs
-only this login is enough:
+with a session cookie (`HttpOnly`, `SameSite=Strict`; 180 days since last use), so the signer is not needed while you play.
+With [HiveScope Bunker](https://github.com/rzazo24/hivescope-bunker), there is a profile that
+signs only this login and the game's challenges (with `panel` instead of the second `dino`, only the login):
 
 ```bash
-./hivescope-bunker add dino panel --url https://dino.hivescope.xyz/
+./hivescope-bunker add dino dino --url https://dino.hivescope.xyz/
 ```
 
 The cryptography ([signer/](signer/), bundled into `js/vendor/signer.js` with `npm run signer`) is only downloaded when that screen opens.
+
+## Posting a challenge
+
+After a run, **Post on Nostr** prepares a note with your score and the duel link. You can change the text and the language; nothing is signed until
+you press *Post*. It goes out from your account to the write relays in your list (NIP-65), straight from the browser: our server takes no part.
+
+Signing it takes your signer. An extension is asked there and then. For a remote signer, the game keeps the connection on that device (an app key of its
+own, never yours) only if you choose so when logging in or when posting your first challenge. It does not travel with your progress, and goes away
+when you log out or press *Forget it* in your account.
 
 ## Your progress, in the account
 
@@ -391,7 +400,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v3';   // -> 'dinopixel-nostr-v4', ...
+const CACHE = 'dinopixel-nostr-v4';   // -> 'dinopixel-nostr-v5', ...
 ```
 
 Install notes:
@@ -433,6 +442,7 @@ js/             the game, split by topic and loaded in this order:
   ranking.js      online ranking
   account.js      Nostr account: log in and out
   daily.js        daily challenge
+  post.js         posting a challenge as a note
   cloud.js        saving progress in the account
   vendor/signer.js  NIP-07 and NIP-46, made from signer/
   menu.js         menu, settings, install, PWA and test hook

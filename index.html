@@ -65,7 +65,10 @@
 <div id="stage" hidden>
   <canvas id="game" width="600" height="200" aria-label="Juego" data-en-label="Game"></canvas>
   <button id="pause-btn" class="round" type="button" aria-label="Pausa" data-en-label="Pause"><i data-icon="pause"></i></button>
-  <button id="share-btn" class="small" type="button" hidden data-en="Challenge a friend"><i data-icon="share"></i><span>Retar a un amigo</span></button>
+  <div id="share-row">
+    <button id="share-btn" class="small" type="button" hidden data-en="Challenge a friend"><i data-icon="share"></i><span>Retar a un amigo</span></button>
+    <button id="post-btn" class="small" type="button" hidden data-en="Post on Nostr"><i data-icon="note"></i><span>Publicar en Nostr</span></button>
+  </div>
   <div id="perk" class="overlay" hidden>
     <h2 data-en="CHOOSE A PERK">ELIGE UNA VENTAJA</h2>
     <p data-en="It lasts the whole run">Dura toda la partida</p>
@@ -141,19 +144,34 @@
     <p class="rank-privacy" data-en="Your best score with each animal is published on Nostr, next to your public key.">Tu mejor puntuación con cada animal se publica en Nostr, junto a tu clave pública.</p>
   </div>
 </div>
+<div id="post" class="help" hidden role="dialog" aria-modal="true" aria-label="Publicar en Nostr" data-en-label="Post on Nostr">
+  <div class="help-box daily-box">
+    <h2 data-en="POST A CHALLENGE">PUBLICAR RETO</h2>
+    <div class="help-body" id="post-body" tabindex="0">
+      <p class="note" data-en="This is the note. It goes out from your account, with the link to the challenge at the end.">Esta es la nota. Sale desde tu cuenta, con el enlace del reto al final.</p>
+      <textarea id="post-text" rows="3" maxlength="300" spellcheck="true" aria-label="Texto de la nota" data-en-label="Text of the note"></textarea>
+      <p class="post-link" id="post-link"></p>
+      <div class="row"><button id="post-go" class="small" type="button" data-en="Post"><i data-icon="note"></i><span>Publicar</span></button><button id="post-lang" class="small" type="button"><i data-icon="globe"></i><span>English</span></button></div>
+    </div>
+    <p class="rank-msg" id="post-msg" role="status"></p>
+    <button id="post-close" class="small" type="button" data-en="Close"><i data-icon="close"></i><span>Cerrar</span></button>
+  </div>
+</div>
 <div id="acct" class="help" hidden role="dialog" aria-modal="true" aria-label="Tu cuenta" data-en-label="Your account">
   <div class="help-box daily-box">
     <h2 data-en="YOUR ACCOUNT">TU CUENTA</h2>
     <div class="help-body" id="acct-body" tabindex="0">
       <div id="acct-out">
         <div id="acct-start">
-          <p data-en="Log in with Nostr to enter the ranking and keep your progress on all your devices. You sign once, and only the login: the game cannot post for you.">Entra con Nostr para salir en el ranking y tener tu partida en todos tus dispositivos. Solo firmas una vez, y solo la entrada: el juego no puede publicar por ti.</p>
+          <p id="acct-why2" hidden data-en="Connect your signer to post challenges. The connection is kept on this device, and you see every note before it is signed.">Conecta tu firmante para publicar retos. La conexión se guarda en este dispositivo, y ves cada nota antes de firmarla.</p>
+          <p id="acct-why" data-en="Log in with Nostr to enter the ranking and keep your progress on all your devices. You sign once, and only the login.">Entra con Nostr para salir en el ranking y tener tu partida en todos tus dispositivos. Solo firmas una vez, y solo la entrada.</p>
           <div class="row">
             <button id="acct-ext" class="small" type="button" hidden data-en="Browser extension"><i data-icon="globe"></i><span>Extensión del navegador</span></button>
             <button id="acct-link" class="small" type="button" data-en="Signer app"><i data-icon="phone"></i><span>App firmante</span></button>
           </div>
           <h3 data-en="Or paste a bunker:// address">O pega una dirección bunker://</h3>
           <div class="nickrow"><input id="acct-bunker" type="password" placeholder="bunker://..." autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Dirección bunker://" data-en-label="bunker:// address"><button id="acct-go" class="small" type="button" data-en="Log in">Entrar</button></div>
+          <label class="keep"><input id="acct-keep" type="checkbox"><span data-en="I also want to post challenges: keep my signer on this device">También quiero publicar retos: recordar mi firmante aquí</span></label>
           <p class="note" data-en="Your best score with each animal is published on Nostr, next to your public key.">Tu mejor puntuación con cada animal se publica en Nostr, junto a tu clave pública.</p>
         </div>
         <div id="acct-qr" hidden>
@@ -176,6 +194,7 @@
             <div><button id="save-here" class="small" type="button" data-en="This device's"><i data-icon="phone"></i><span>La de este dispositivo</span></button><p class="note" id="save-here-sum"></p></div>
           </div>
         </div>
+        <p id="acct-signer" class="note" hidden><span data-en="Your signer is connected here, to post challenges.">Tu firmante está conectado aquí, para publicar retos.</span> <button id="acct-forget" class="small" type="button" data-en="Forget it">Olvidarlo</button></p>
         <button id="acct-logout" class="small" type="button" data-en="Log out">Salir</button>
       </div>
     </div>
@@ -241,6 +260,7 @@
 <script src="js/screens.js"></script>
 <script src="js/ranking.js"></script>
 <script src="js/account.js"></script>
+<script src="js/post.js"></script>
 <script src="js/daily.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/menu.js"></script>

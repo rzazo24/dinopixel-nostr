@@ -4,10 +4,11 @@
 
 /* ---------- account ---------- */
 // You sign once, to log in: the server answers with a session cookie and no signer is needed while you play. The page never sees a secret key.
+// 'dp-signer' is the connection to a remote signer, kept on this device ONLY if the player ticks the box, to sign the challenges they post (post.js).
 // js/vendor/signer.js (the cryptography) is downloaded only when this dialog opens. 'dp-acct' keeps the public data of who is logged in, so the
 // menu shows it at once and offline; without it the server is not even asked.
 const acctEl = $('acct'), acctMsg = $('acct-msg'), acctIn = $('acct-bunker');
-let account = null, acctStop = null, acctRound = 0, signerLib = null;
+let account = null, acctStop = null, acctRound = 0, signerLib = null, acctFor = null;   // acctFor: logging in again to connect the signer; what to do then
 try { const a = JSON.parse(store.get('dp-acct', 'null')); if (a && /^[0-9a-f]{64}$/.test(a.pubkey) && typeof a.name === 'string') account = a; } catch { /* damaged: logged out */ }
 
 // the name that goes in a duel link: same rules as always (1-10 plain characters, capitals)
@@ -24,8 +25,11 @@ function showAccount() {
   const chip = $('acct-chip');
   chip.classList.toggle('on', !!account);
   chip.querySelector('span').textContent = account ? account.name : L('Entrar', 'Log in');
-  $('acct-out').hidden = !!account;
-  $('acct-in').hidden = !account;
+  const out = !account || !!acctFor;
+  $('acct-out').hidden = !out;
+  $('acct-in').hidden = out;
+  $('acct-why').hidden = !!acctFor; $('acct-why2').hidden = !acctFor;
+  $('acct-signer').hidden = !signerLink();
   $('rank-login').hidden = !!account;
   $('rank-del').hidden = !account;
   if (account) {
@@ -33,7 +37,11 @@ function showAccount() {
     $('acct-pic').replaceChildren(...(account.picture ? [avatar(account.picture, 48)] : []));
   }
 }
+function signerLink() {                                  // for the player who is logged in, or null
+  try { const l = JSON.parse(store.get('dp-signer', 'null')); return l && account && l.pubkey === account.pubkey && Array.isArray(l.relays) ? l : null; } catch { return null; }
+}
 function setAccount(a) {
+  if (!a) store.set('dp-signer', 'null');
   if (!a || !account || a.pubkey !== account.pubkey) { cloudReady = false; cloudRemote = null; }   // another player: ask again what they have saved
   account = a;
   store.set('dp-acct', JSON.stringify(a));
@@ -81,16 +89,20 @@ async function login(ask) {
   stopLogin();
   const round = acctRound, ctl = acctStop = new AbortController();
   ['acct-ext', 'acct-link', 'acct-go'].forEach((id) => { $(id).disabled = true; });
+  const keep = $('acct-keep').checked;
   acctMsg.textContent = L('Acéptalo en tu firmante...', 'Approve it in your signer...');
   try {
-    const event = await ask(await loadSigner(), { signal: ctl.signal, onAuthUrl: (u) => { if (round === acctRound) authLink(u); } });
+    const { event, link } = await ask(await loadSigner(), { keep, signal: ctl.signal, onAuthUrl: (u) => { if (round === acctRound) authLink(u); } });
     if (round !== acctRound) return;
     acctMsg.textContent = L('Entrando...', 'Logging in...');
     const r = await api('/api/login', { event });
     if (round !== acctRound) { if (r.ok) api('/api/logout', {}); return; }   // closed at the last moment: that session is not wanted
     if (!r.ok) throw new Error(r.status === 0 ? 'offline' : r.status === 429 ? 'rate' : 'server');
     stopLogin();
+    if (link) store.set('dp-signer', JSON.stringify({ ...link, pubkey: r.data.pubkey })); else if (keep) store.set('dp-signer', 'null');   // (an extension needs no connection)
+    const then = acctFor; acctFor = null;
     setAccount(r.data);
+    if (then) { closeAcct(); then(); return; }
     acctMsg.textContent = L('¡Hola, ' + account.name + '!', 'Hello, ' + account.name + '!');
     $('acct-close').focus();
     await sendPending();
@@ -133,19 +145,22 @@ const loginLink = () => login(async (s, o) => {
 });
 
 /* ---------- dialog ---------- */
-function openAcct(msg) {
+function openAcct(msg, then) {
+  acctFor = typeof then === 'function' ? then : null;
+  $('acct-keep').checked = !!acctFor;
   if (inGame && state === 'running') setPaused(true);
   stopLogin(); resetDeleteLabel();
   acctMsg.textContent = typeof msg === 'string' ? msg : '';
   acctEl.hidden = false;
   showAccount(); showSaved();
-  if (!account) loadSigner().then((s) => { $('acct-ext').hidden = !s.hasExtension(); }).catch(() => { /* offline: said when they try */ });
+  if (!account || acctFor) loadSigner().then((s) => { $('acct-ext').hidden = !s.hasExtension(); }).catch(() => { /* offline: said when they try */ });
   $('acct-close').focus();
 }
 function closeAcct() {
   stopLogin(); acctIn.value = '';
   acctEl.hidden = true;
-  (!rankEl.hidden ? $('rank-close') : inGame ? $('resume') : $('acct-chip')).focus();
+  if (acctFor) { acctFor = null; showAccount(); }
+  (!postEl.hidden ? $('post-close') : !rankEl.hidden ? $('rank-close') : inGame ? $('resume') : $('acct-chip')).focus();
 }
 async function logout() {
   acctMsg.textContent = L('Saliendo...', 'Logging out...');
@@ -165,6 +180,7 @@ acctIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDe
 $('acct-back').addEventListener('click', () => { stopLogin(); acctMsg.textContent = ''; });
 $('acct-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('acct-open').getAttribute('href')); acctMsg.textContent = L('Enlace copiado: pégalo en tu firmante.', 'Link copied: paste it in your signer.'); } catch { acctMsg.textContent = L('No se pudo copiar', 'Could not copy'); } });
 $('acct-logout').addEventListener('click', logout);
+$('acct-forget').addEventListener('click', () => { store.set('dp-signer', 'null'); showAccount(); acctMsg.textContent = L('Hecho. Para quitarle el permiso del todo, bórralo también en tu firmante.', 'Done. To take the permission away for good, delete it in your signer too.'); });
 showAccount();
 // once every script is there: the answer must not arrive before cloud.js does
 const accountReady = new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true })).then(checkAccount);

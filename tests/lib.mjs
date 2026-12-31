@@ -69,14 +69,14 @@ export async function startMockRelay(port) {
   return { url: 'ws://localhost:' + port, events, refuse: (v) => { refuse = v; }, close: () => { for (const c of wss.clients) c.terminate(); wss.close(); } };
 }
 
-/* ---------- a remote signer (NIP-46) that says yes to everything, or refuses with `error` ---------- */
-export function startMockSigner(relayUrl, { error } = {}) {
-  const transport = generateSecretKey(), user = generateSecretKey(), pk = getPublicKey(transport), pool = new SimplePool(), asked = [];
+/* ---------- a remote signer (NIP-46) that says yes to everything, or refuses with `error` (everything, or one kind) ---------- */
+export function startMockSigner(relayUrl, { error, errorKind, user = generateSecretKey() } = {}) {
+  const transport = generateSecretKey(), pk = getPublicKey(transport), pool = new SimplePool(), asked = [];
   const answer = (to, body) => pool.publish([relayUrl], finalizeEvent({ kind: 24133, created_at: Math.floor(Date.now() / 1000), tags: [['p', to]], content: nip44.encrypt(JSON.stringify(body), nip44.getConversationKey(transport, to)) }, transport));
   const sub = pool.subscribe([relayUrl], { kinds: [24133], '#p': [pk], since: Math.floor(Date.now() / 1000) - 5 }, { onevent(e) {
     const q = JSON.parse(nip44.decrypt(e.content, nip44.getConversationKey(transport, e.pubkey)));
     asked.push(q);
-    if (error && q.method === 'sign_event') answer(e.pubkey, { id: q.id, error });
+    if (error && q.method === 'sign_event' && (!errorKind || JSON.parse(q.params[0]).kind === errorKind)) answer(e.pubkey, { id: q.id, error });
     else if (q.method === 'connect') answer(e.pubkey, { id: q.id, result: 'ack' });
     else if (q.method === 'sign_event') answer(e.pubkey, { id: q.id, result: JSON.stringify(finalizeEvent(JSON.parse(q.params[0]), user)) });
   } });

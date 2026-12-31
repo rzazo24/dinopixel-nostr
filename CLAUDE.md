@@ -15,8 +15,10 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
 
 ## Accounts and scores
 
-- Login: ONE signed kind 27235 event (NIP-98 tags `u`, `method` + our `challenge`) → session cookie. The signer is not kept. Do not add
-  signatures while playing.
+- Login: ONE signed kind 27235 event (NIP-98 tags `u`, `method` + our `challenge`) → session cookie. Do not add signatures while playing.
+- Posting a challenge ([js/post.js](js/post.js)): kind 1 signed by the player after seeing it. `dp-signer` keeps the remote connection only if the player
+  chose so; never put it in the cloud save. HiveScope Bunker's `dino` profile checks the note (`internal/signer/challenge.go` in its repo): if the
+  draft, the link format or the tags change, that check must change too.
 - [js/account.js](js/account.js) loads `js/vendor/signer.js` only when the dialog opens. That file is generated: edit `signer/`, then
   `npm run signer` (the tests fail if they differ).
 - [server/app.mjs](server/app.mjs) routes, [rules.mjs](server/rules.mjs) pure rules (animals must match `ANIMALS` in sprites.js),
@@ -30,7 +32,7 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
 ## Code layout
 
 `js/*.js` are classic scripts sharing one global scope, loaded in order by [index.html](index.html) (and listed
-in `sw.js`): i18n, sprites, helpers, canvas, audio, progress, duel, engine, scenery, render, maze, cross, chicks, climb, dig, eggs, memo, portal, events, boss, perks, controls, screens, ranking, account, daily,
+in `sw.js`): i18n, sprites, helpers, canvas, audio, progress, duel, engine, scenery, render, maze, cross, chicks, climb, dig, eggs, memo, portal, events, boss, perks, controls, screens, ranking, account, post, daily,
 cloud, menu. A file may only use what earlier files define at load time. Match the existing style: dense
 one-liners, short trailing `//` comments, English comments, Spanish file headers.
 

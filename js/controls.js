@@ -187,6 +187,7 @@ document.addEventListener('keydown', (e) => {
   if (!acctEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeAcct(); } return; }
   if (!dailyEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeDaily(); } return; }
   if (!shopEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeShop(); } return; }
+  if (!postEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closePost(); } return; }
   if (!achEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeAch(); } return; }
   if (!rankEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeRank(); } return; }
   if (!settingsEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeSettings(); } return; }

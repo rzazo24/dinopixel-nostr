@@ -24,6 +24,7 @@ async function fresh(seed = '') {                // clean storage (seeded before
 const click = (id) => ev(`document.getElementById('${id}').click()`);
 const tap = () => ev(`document.getElementById('game').dispatchEvent(new PointerEvent('pointerdown',{clientX:300,clientY:50,bubbles:true}))`);
 const esc = () => ev(`document.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',bubbles:true}))`);
+const text2 = (id) => ev(`document.getElementById('${id}').textContent`);
 const hidden = (id) => ev(`document.getElementById('${id}').hidden`);
 const startRun = async (animalId) => {
   if (animalId) await ev(`document.querySelector('[data-id=${animalId}]').click()`);
@@ -412,6 +413,73 @@ try {
   await sleep(1200); await click('rank-btn'); await sleep(300); await click('rank-del'); await click('rank-del'); await chrome.waitFor(`!__dp.account`, 5000);
   t.check('save: deleting my data deletes it too', site.db.get('SELECT count(*) n FROM saves').n === 0);
   await esc();
+  }
+
+  /* ---- posting a challenge ---- */
+  {
+  const { finalizeEvent } = await import('nostr-tools');
+  const mine = await startMockRelay(await freePort());                 // the player's own relay, in their list
+  const msg = (id, re, ms = 8000) => chrome.waitFor(`${re}.test(document.getElementById('${id}').textContent)`, ms);
+  const paste = async (v) => { await ev(`document.getElementById('acct-bunker').value = ${JSON.stringify(v)}`); await click('acct-go'); };
+  const notes = () => mine.events.filter((e) => e.kind === 1);
+  const over = async () => { await startRun(); await chrome.waitFor(`__dp.state === 'over'`, 25000); await sleep(200); };
+  const die = async () => { await tap(); await sleep(500); await tap(); await chrome.waitFor(`__dp.state === 'over'`, 25000); await sleep(200); };
+  await fresh(); await ev(`window.__postRelays = ['${relay.url}']`);
+  t.check('post: no button in the menu', await hidden('post-btn'));
+  await over(); await chrome.waitFor(`!document.getElementById('acct').hidden`, 5000);
+  const signer = startMockSigner(relay.url);
+  relay.events.push(finalizeEvent({ kind: 10002, created_at: 5, content: '', tags: [['r', mine.url], ['r', 'ws://localhost:1/', 'read'], ['r', 'http://localhost:1/']] }, signer.user));
+  await paste(signer.bunker); await msg('acct-msg', /Guardado/); await esc();
+  t.check('post: logging in keeps no connection unless asked', (await ev(`localStorage.getItem('dp-signer')`)) !== null ? (await ev(`localStorage.getItem('dp-signer')`)) === 'null' : true);
+  t.check('post: the button is there after a run', !(await hidden('post-btn')) && !(await hidden('share-btn')));
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 568, height: 320, deviceScaleFactor: 2, mobile: true }); await sleep(400);
+  t.check('post: both buttons fit side by side on a small phone', await ev(`(() => { const a = document.getElementById('share-btn').getBoundingClientRect(), b = document.getElementById('post-btn').getBoundingClientRect(); return a.top === b.top && a.right < b.left && a.left > 0 && b.right < innerWidth && b.bottom < innerHeight; })()`));
+  await click('post-btn'); await sleep(250);
+  t.check('post: the whole note is seen before anything is signed, on a small phone too', await ev(`(() => { const b = document.getElementById('post-body').getBoundingClientRect(), g = document.getElementById('post-go').getBoundingClientRect(); return document.getElementById('post-body').scrollHeight <= document.getElementById('post-body').clientHeight + 1 || g.bottom <= b.bottom; })()`) && signer.asked.length === 2);
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 560, deviceScaleFactor: 1, mobile: false });
+  const draft = await ev(`document.getElementById('post-text').value`), link = await text2('post-link');
+  t.check('post: the draft tells the score, and the link is the duel', /^\d+ puntos con Dino en DinoPixel\. ¿Puedes superarme/.test(draft) && /\/\?duel=[0-9a-z]+\.\d+\.dino\.n\.NPUB1/.test(link), [draft, link]);
+  await click('post-lang');
+  t.check('post: it can be in the other language', /^\d+ points with the Dino in DinoPixel/.test(await ev(`document.getElementById('post-text').value`)));
+  await ev(`document.getElementById('post-text').value = 'My words <b>'`);
+  await ev(`document.getElementById('post-text').dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true }))`);
+  t.check('post: typing does not start a run', (await ev('__dp.state')) === 'over');
+  await click('post-go'); await sleep(300);
+  t.check('post: without a signer here, it is asked for, and says it is kept', !(await hidden('acct')) && !(await hidden('acct-out')) && !(await hidden('acct-why2')) && (await ev(`document.getElementById('acct-keep').checked`)));
+  t.check('post: that dialog is on top', await ev(`document.elementFromPoint(500, 280).closest('.help').id === 'acct'`));
+  await esc(); await sleep(150);
+  t.check('post: closing it goes back to the note, nothing posted', (await hidden('acct')) && !(await hidden('post')) && notes().length === 0 && (await ev('!!__dp.account')));
+  await click('post-go'); await sleep(300); await paste(signer.bunker);
+  t.check('post: once connected, the note goes out', await msg('post-msg', /Publicado en 1 rel/, 12000), await text2('post-msg'));
+  const n = notes()[0];
+  t.check('post: exactly what was on the screen, from the player, to their relays', notes().length === 1 && n.content === 'My words <b>\n\n' + link && n.pubkey === signer.pubkey && JSON.stringify(n.tags) === JSON.stringify([['t', 'dinopixel'], ['r', link]]) && !relay.events.some((e) => e.kind === 1), n);
+  t.check('post: it asked permission for the login and notes, nothing else', signer.asked.filter((q) => q.method === 'connect').map((q) => q.params[2]).join('|') === 'sign_event:27235|sign_event:27235,sign_event:1');
+  t.check('post: one press, one note', await ev(`document.getElementById('post-go').disabled`));
+  t.check('post: the connection stays here and does not travel with the progress', /"signer"/.test(await ev(`localStorage.getItem('dp-signer')`)) && !(await ev(`'dp-signer' in __dp.snapshot().keys`)) && !/abc/.test(JSON.parse(await ev(`localStorage.getItem('dp-signer')`)).relays.join()));
+  await esc(); const before = signer.asked.length;
+  await die(); await click('post-btn'); await sleep(200); await click('post-go');
+  t.check('post: the next one needs only one signature', await msg('post-msg', /Publicado/) && notes().length === 2 && signer.asked.slice(before).map((q) => q.method).join() === 'sign_event');
+  // no relay takes it: it is kept, and sent again without signing again
+  await esc(); await die(); mine.refuse(true); await click('post-btn'); await sleep(200); await click('post-go');
+  const failed = await msg('post-msg', /ningún relé/, 12000), signed = signer.asked.length; mine.refuse(false); await click('post-go');
+  t.check('post: if no relay takes it, trying again does not sign again', failed && await msg('post-msg', /Publicado/) && signer.asked.length === signed && notes().length === 3);
+  await esc(); await click('home'); await click('acct-chip'); await sleep(200);
+  t.check('post: the account says the signer is connected, and forgets it when told', !(await hidden('acct-signer')) && (await click('acct-forget'), await hidden('acct-signer')) && (await ev(`localStorage.getItem('dp-signer')`)) === 'null');
+  await esc(); signer.close();
+  // a signer that allows only the login (HiveScope Bunker's panel profile), and one of somebody else
+  const strict = startMockSigner(relay.url, { error: 'dino may not sign kind 1', errorKind: 1, user: signer.user });
+  await over(); await click('post-btn'); await sleep(200); await click('post-go'); await sleep(300); await paste(strict.bunker);
+  t.check('post: a connection that may not sign notes is explained', await msg('post-msg', /no deja publicar notas/, 12000) && notes().length === 3);
+  strict.close();
+  await ev(`localStorage.setItem('dp-signer', 'null'); window.nostr = { signEvent: async (e) => (await fetch('/__sign?u=otro', { method: 'POST', body: JSON.stringify(e) })).json() }`);
+  await click('post-go');
+  t.check('post: an extension of another account posts nothing', await msg('post-msg', /otra cuenta/) && notes().length === 3);
+  await ev(`delete window.nostr`); await esc();
+  await click('home'); await click('acct-chip'); await click('acct-logout'); await chrome.waitFor(`!__dp.account`, 5000);
+  t.check('post: logging out forgets the signer', (await ev(`localStorage.getItem('dp-signer')`)) === 'null');
+  await esc(); await ev(`__dp.stats.runs = 0`);
+  t.check('post: names in both languages for every animal', await ev(`ANIMALS.every((a) => POST_NAMES[a.id] && POST_NAMES[a.id][0] === a.name)`));
+  mine.close(); site.db.run('DELETE FROM scores'); site.db.run('DELETE FROM saves');   // the ranking tests start with an empty board
   }
 
   /* ---- statistics + shop ---- */
@@ -2043,7 +2111,7 @@ try {
   t.check('duel: it can be dismissed from the menu', (await hidden('duel')) && (await ev(`__dp.duel`)) === null && !/duel/.test(await ev(`location.search`)));
   // zen runs are shared without a duel
   await startRun('dino'); await ev(`__dp.setScore(500)`);
-  t.check('duel: a zen run has no duel to share', (await ev(`__dp.runMode`)) === 'zen' && (await ev(`refreshShare(); document.querySelector('#share-btn span').textContent`)) === 'Compartir');
+  t.check('duel: a zen run has no duel to share', (await ev(`__dp.runMode`)) === 'zen' && (await ev(`refreshShare(); document.querySelector('#share-btn span').textContent`)) === 'Compartir' && (await hidden('post-btn')));
   }
 
   /* ---- coins counter: collected / came by ---- */

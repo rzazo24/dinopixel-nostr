@@ -302,14 +302,25 @@ Botón **Entrar** del menú. Tres formas, y en ninguna ve el juego tu clave secr
 
 Se firma **una sola vez**: un evento `kind 27235` (NIP-98) que solo vale para este sitio, durante 10 minutos y una vez. A cambio
 el servidor da una cookie de sesión (`HttpOnly`, `SameSite=Strict`; 180 días desde el último uso), así que el firmante no hace
-falta mientras juegas. El juego no puede publicar nada en tu nombre. Con
-[HiveScope Bunker](https://github.com/rzazo24/hivescope-bunker) basta una conexión que solo firme esta entrada:
+falta mientras juegas. Con
+[HiveScope Bunker](https://github.com/rzazo24/hivescope-bunker) hay un perfil que solo firma esta entrada y los
+retos del juego (con `panel` en vez del segundo `dino`, solo la entrada):
 
 ```bash
-./hivescope-bunker add dino panel --url https://dino.hivescope.xyz/
+./hivescope-bunker add dino dino --url https://dino.hivescope.xyz/
 ```
 
 La criptografía ([signer/](signer/), empaquetada en `js/vendor/signer.js` con `npm run signer`) solo se descarga al abrir esa pantalla.
+
+## Publicar un reto
+
+Al terminar una partida, **Publicar en Nostr** prepara una nota con tu puntuación y el enlace del duelo. Puedes cambiar el texto y el idioma;
+nada se firma hasta que pulsas *Publicar*. Sale de tu cuenta a los relés de escritura de tu lista (NIP-65), directamente desde el
+navegador: nuestro servidor no interviene.
+
+Para firmarla hace falta tu firmante. Con extensión, se le pide en el momento. Con firmante remoto, el juego guarda la conexión en ese dispositivo
+(una clave propia de la app, nunca la tuya) solo si lo eliges al entrar o al publicar el primer reto. No viaja con la partida, se borra al salir y
+con *Olvidarlo* en tu cuenta.
 
 ## Tu partida, en la cuenta
 
@@ -395,7 +406,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v3';   // -> 'dinopixel-nostr-v4', ...
+const CACHE = 'dinopixel-nostr-v4';   // -> 'dinopixel-nostr-v5', ...
 ```
 
 Notas de instalación:
@@ -437,6 +448,7 @@ js/             el juego, dividido por temas y cargado en este orden:
   ranking.js      ranking online
   account.js      cuenta de Nostr: entrar y salir
   daily.js        reto del día
+  post.js         publicar un reto como nota
   cloud.js        guardado de la partida en la cuenta
   vendor/signer.js  NIP-07 y NIP-46, generado desde signer/
   menu.js         menú, ajustes, instalación, PWA y gancho de tests
