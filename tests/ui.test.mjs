@@ -1,11 +1,10 @@
 // UI tests: drives the real game in headless Chrome (menu, overlays, a run, abilities, achievements, ranking, PWA files).
 // The game exposes window.__dp only when the URL has ?test=1.
-import { sleep, freePort, suite, startMockRedis, startSite, launchChrome } from './lib.mjs';
+import { sleep, freePort, suite, startMockRelay, startMockSigner, startSite, launchChrome, apiClient } from './lib.mjs';
 
 const t = suite('UI');
-const redisPort = await freePort(), sitePort = await freePort();
-const redis = await startMockRedis(redisPort);
-const site = await startSite(sitePort, redisPort);
+const relay = await startMockRelay(await freePort());
+const site = await startSite(await freePort(), { relays: [relay.url], profileRelays: [relay.url] });
 const chrome = await launchChrome({ width: 1000, height: 560 });
 const base = site.base, url = base + '/index.html?test=1&season=off&extras=off';   // seasonal events are tested on their own (see Halloween)
 const ev = chrome.ev;
@@ -331,42 +330,14 @@ try {
   t.check('daily: the 7th completed challenge earns "Constancia"', await ev('!!__dp.ach.daily7'));
   await ev('clearInterval(window.__onlyTagged)');
 
-  /* ---- cloud save: activate, autosave after a run, restore on a clean device, delete ---- */
-  const load = async (code) => (await fetch(base + '/api/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).json();
-  await fresh(`localStorage.setItem('dp-best', '3333'); localStorage.setItem('dp-stats', JSON.stringify({ coins: 77, runs: 5 })); localStorage.setItem('dp-skin-dino', 'gold'); localStorage.setItem('dp-vol', '0.5')`);
-  await ev(`document.getElementById('cloud-chip').click()`); await sleep(150);
-  t.check('cloud: off by default, with an "activate" button', !(await hidden('cloud')) && !(await hidden('cloud-off')) && (await hidden('cloud-active')));
-  await click('cloud-on'); await chrome.waitFor(`!!__dp.cloudCode`, 5000);
-  const ccode = await ev('__dp.cloudCode');
-  t.check('cloud: activating shows a recovery code and remembers it', /^[A-Z2-9]{5}-[A-Z2-9]{5}$/.test(ccode) && (await ev(`document.getElementById('cloud-code').textContent`)) === ccode && (await ev(`localStorage.getItem('dp-cloud')`)) === ccode);
-  let saved = await load(ccode);
-  t.check('cloud: the server copy has the progress (best, coins, skin)', saved.data.keys['dp-best'] === '3333' && JSON.parse(saved.data.keys['dp-stats']).coins === 77 && saved.data.keys['dp-skin-dino'] === 'gold');
-  t.check('cloud: device settings are not uploaded (volume)', !('dp-vol' in saved.data.keys) && !('dp-cloud' in saved.data.keys));
-  await esc(); await sleep(100);
-  await startRun();
-  await chrome.waitFor(`__dp.state === 'over'`, 25000);
-  await sleep(3000);                                         // autosave runs 2 s after the run ends
-  saved = await load(ccode);
-  t.check('cloud: a finished run is saved automatically', JSON.parse(saved.data.keys['dp-stats']).runs === 6, JSON.parse(saved.data.keys['dp-stats']).runs);
-  // a "new phone": clean storage, different local progress and its own volume setting
-  await fresh(`localStorage.setItem('dp-best', '10'); localStorage.setItem('dp-vol', '0.25')`);
-  await ev(`document.getElementById('cloud-chip').click()`); await sleep(150);
-  await ev(`document.getElementById('cloud-input').value = '${ccode.toLowerCase()}'`);
-  await click('cloud-restore');
-  t.check('cloud: restoring asks for confirmation first', await chrome.waitFor(`/Pulsa otra vez/.test(document.getElementById('cloud-restore').textContent)`, 5000));
-  await click('cloud-restore'); await sleep(1800);           // replaces local data and reloads the page
-  t.check('cloud: after restoring, the progress is back (best, coins, runs, skin)', (await ev('__dp.best')) === 3333 && (await ev('__dp.stats.coins')) === 77 && (await ev('__dp.stats.runs')) === 6 && (await ev(`localStorage.getItem('dp-skin-dino')`)) === 'gold');
-  t.check('cloud: the device keeps saving to the same code', (await ev('__dp.cloudCode')) === ccode);
-  t.check('cloud: device settings stay as they were on this device', (await ev(`localStorage.getItem('dp-vol')`)) === '0.25');
-  t.check('cloud: the wallet shows the restored coins', (await ev(`document.getElementById('coins-total').textContent`)) === '77');
-  await ev(`document.getElementById('cloud-chip').click()`); await sleep(150);
-  await click('cloud-del'); await click('cloud-del');
-  t.check('cloud: delete (two clicks) removes the server copy and forgets the code here', (await chrome.waitFor(`!__dp.cloudCode`, 5000)) && (await load(ccode)).error === 'not_found' && (await ev('__dp.best')) === 3333);
-  await esc(); await sleep(100);
-  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 340, deviceScaleFactor: 2, mobile: true }); await sleep(400);
+  /* ---- the account chip on a phone ---- */
+  await fresh(`localStorage.setItem('dp-acct', JSON.stringify({ pubkey: 'a'.repeat(64), name: 'Un nombre bien largo', picture: null }))`);
+  t.check('account: a session the server does not know is dropped', await chrome.waitFor(`!__dp.account && localStorage.getItem('dp-acct') === 'null'`, 5000));
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 340, deviceScaleFactor: 2, mobile: true });
+  await ev(`document.querySelector('#acct-chip span').textContent = 'Un nombre bien largo'`); await sleep(400);
   const corner = await ev(`(() => { const a = document.querySelector('.corner-left').getBoundingClientRect(), b = document.querySelector('#menu h1').getBoundingClientRect();
     return !(a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) && a.left >= 0; })()`);
-  t.check('cloud: the Reto/Guardado buttons do not cover the title on a landscape phone', corner);
+  t.check('account: the corner buttons do not cover the title on a landscape phone, even with a long name', corner);
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 560, deviceScaleFactor: 1, mobile: false });
 
   /* ---- statistics + shop ---- */
@@ -700,45 +671,100 @@ try {
   t.check('pause menu (all buttons) fits a 844x340 landscape phone', pauseFits.top >= 0 && pauseFits.bottom <= pauseFits.h, pauseFits);
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 560, deviceScaleFactor: 1, mobile: false });
 
-  /* ---- ranking end to end (real API + mock Redis) ---- */
+  /* ---- account + ranking end to end (real API, relay and signer in memory) ---- */
+  const text = (id) => ev(`document.getElementById('${id}').textContent`);
+  const EXT = (u) => `window.nostr = { getPublicKey: async () => '', signEvent: async (e) => (window.__asked = (window.__asked || 0) + 1, (await fetch('/__sign?u=${u}', { method: 'POST', body: JSON.stringify(e) })).json()) };`;
   await fresh(); await startRun();
-  t.check('nickname prompt opens after the first real run', await chrome.waitFor(`!document.getElementById('rank').hidden`, 25000));
-  await ev(`document.getElementById('nick-input').focus()`);
-  await chrome.send('Input.insertText', { text: 'ana lópez' });
-  await sleep(150);
-  t.check('nickname is forced to capitals while typing', (await ev(`document.getElementById('nick-input').value`)) === 'ANA LÓPEZ');
-  await click('nick-save');
-  t.check('score is saved with the nickname', await chrome.waitFor(`/Guardado/.test(document.getElementById('rank-msg').textContent)`, 8000));
+  t.check('account: offered after the first real run', await chrome.waitFor(`!document.getElementById('acct').hidden`, 25000) && /Entra con Nostr/.test(await text('acct-msg')) && (await ev('!!__dp.pendingRun')));
+  t.check('account: without an extension its button is not there', await hidden('acct-ext'));
+  // three wrong addresses
+  const paste = async (v) => { await ev(`document.getElementById('acct-bunker').value = ${JSON.stringify(v)}`); await click('acct-go'); };
+  await paste('hola');
+  t.check('account: an address that is not bunker:// is explained', await chrome.waitFor(`/tiene que empezar por bunker/.test(document.getElementById('acct-msg').textContent)`, 5000));
+  await paste('nsec1qqqqqqqq');
+  t.check('account: a secret key is refused, wiped and warned about', await chrome.waitFor(`/clave secreta/.test(document.getElementById('acct-msg').textContent)`, 5000) && (await ev(`document.getElementById('acct-bunker').value`)) === '');
+  const locked = startMockSigner(relay.url, { error: 'bunker is locked' });
+  await paste(locked.bunker);
+  t.check('account: a locked signer is explained', await chrome.waitFor(`/bloqueado/.test(document.getElementById('acct-msg').textContent)`, 8000));
+  locked.close();
+  // the real thing: a bunker:// address
+  const signer = startMockSigner(relay.url);
+  await paste(signer.bunker);
+  t.check('account: bunker:// logs in and saves the run that was waiting', await chrome.waitFor(`/Guardado.*#1/.test(document.getElementById('acct-msg').textContent)`, 10000), await text('acct-msg'));
+  t.check('account: the signer was asked for one signature, the login', signer.asked.map((q) => q.method).join() === 'connect,sign_event' && JSON.parse(signer.asked[1].params[0]).kind === 27235, signer.asked.map((q) => q.method));
+  t.check('account: nothing secret stays in the browser', !/secret|bunker:|bunker%/.test(await ev('JSON.stringify(localStorage)')) && (await ev('document.cookie')) === '');
+  t.check('account: the menu shows who is playing', (await ev('__dp.account.pubkey')) === signer.pubkey && /^npub1/.test(await ev(`document.querySelector('#acct-chip span').textContent`)));
+  await esc(); await sleep(150);
+  t.check('account: closing it goes back to the game', (await hidden('acct')) && !(await hidden('stage')));
+  await click('rank-btn2');
   await chrome.waitFor(`document.querySelectorAll('#rank-body .lb tr').length > 0`, 8000);
-  t.check('ranking opens on "Semana" and lists the player in capitals', (await ev(`document.querySelector('#rank-period .tab.on').dataset.period`)) === 'week' && /ANA LÓPEZ/.test(await ev(`document.getElementById('rank-body').textContent`)));
-  t.check('row shows the animal icon and the weekly reset countdown', (await ev(`document.querySelectorAll('#rank-body .lb td.ico canvas').length`)) === 1 && /Se reinicia en/.test(await ev(`document.getElementById('rank-body').textContent`)));
-  await ev(`document.querySelector('[data-period=all]').click()`); await sleep(700);
-  t.check('"Histórico" lists the player too (no countdown)', /ANA LÓPEZ/.test(await ev(`document.getElementById('rank-body').textContent`)) && !/Se reinicia/.test(await ev(`document.getElementById('rank-body').textContent`)));
-  await ev(`document.querySelector('[data-board=dino]').click()`); await sleep(700);
-  { // another player's score made with gear: marked with the gear icon, a * and a legend
-    const tk = (await (await fetch(`${base}/api/start`)).json()).t;
-    await fetch(`${base}/api/score`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: 'f'.repeat(32), nick: 'BOTAS', animal: 'dino', gear: 'boots', score: 30, t: tk }) });
-    await ev(`document.querySelector('[data-board=all]').click()`); await sleep(700);
+  t.check('ranking opens on "Semana" and marks the player', (await ev(`document.querySelector('#rank-period .tab.on').dataset.period`)) === 'week' && (await ev(`document.querySelectorAll('#rank-body tr.me').length`)) === 1);
+  t.check('row shows the animal icon and the weekly reset countdown', (await ev(`document.querySelectorAll('#rank-body .lb td.ico canvas').length`)) === 1 && /Se reinicia en/.test(await text('rank-body')));
+  t.check('ranking: logged in, "log in" gives way to "delete my data"', (await hidden('rank-login')) && !(await hidden('rank-del')));
+  { // another player: a name with HTML in it, a picture and gear
+    const { finalizeEvent } = await import('nostr-tools');
+    const other = apiClient(base, { ip: '9.9.9.9' });
+    relay.events.push(finalizeEvent({ kind: 0, created_at: 1, tags: [], content: JSON.stringify({ name: '<img src=x>Bo', picture: 'https://example.com/p.png' }) }, other.user));
+    await other.login(); await other.submit({ animal: 'dino', gear: 'boots', score: 30 });
+    await ev(`document.querySelector('[data-period=all]').click()`); await sleep(700);
+    t.check('ranking: names from profiles are plain text', /<img src=x>Bo/.test(await text('rank-body')) && (await ev(`document.querySelectorAll('#rank-body img:not(.avatar)').length`)) === 0);
+    t.check('ranking: "Histórico" has no countdown', !/Se reinicia/.test(await text('rank-body')));
     t.check('ranking: a score made with gear shows its icon, a * and the legend', (await ev(`document.querySelectorAll('#rank-body tr.boosted td.ico canvas.gear').length`)) === 1
-      && /30 \*/.test(await ev(`document.querySelector('#rank-body tr.boosted').textContent`)) && /Con accesorio potenciador/.test(await ev(`document.getElementById('rank-body').textContent`)));
-    await ev(`document.querySelector('[data-board=dino]').click()`); await sleep(700);
-    t.check('ranking: the mark shows on the animal board too', (await ev(`document.querySelectorAll('#rank-body tr.boosted').length`)) === 1);
-    await fetch(`${base}/api/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: 'f'.repeat(32) }) });
+      && /30 \*/.test(await ev(`document.querySelector('#rank-body tr.boosted').textContent`)) && /Con accesorio potenciador/.test(await text('rank-body')));
+    t.check('ranking: pictures are only asked to our own server', await ev(`performance.getEntriesByType('resource').every((r) => new URL(r.name).origin === location.origin)`));
+    await other.post('/api/delete', {});
   }
-  t.check('dino tab lists the player', /ANA LÓPEZ/.test(await ev(`document.getElementById('rank-body').textContent`)));
   await ev(`document.querySelector('[data-board=cat]').click()`); await sleep(700);
-  t.check('cat tab is empty', /Aún no hay/.test(await ev(`document.getElementById('rank-body').textContent`)));
+  t.check('cat tab is empty', /Aún no hay/.test(await text('rank-body')));
   t.check('#1 weekly and top 3 earn "Campeón semanal" and "Podio"', (await ev(`!!__dp.ach.weekwin`)) && (await ev(`!!__dp.ach.podium`)));
-  const api = await (await fetch(`${base}/api/ranking?board=all&period=week`)).json();
-  t.check('API confirms the weekly entry', api.rows.length === 1 && api.rows[0].n === 'ANA LÓPEZ' && api.rows[0].a === 'dino', api.rows);
+  t.check('the record is published on Nostr by the game', relay.events.some((e) => e.kind === 30762 && e.pubkey === site.gamePubkey && e.tags.some((x) => x[0] === 'p' && x[1] === signer.pubkey)));
+  signer.close();
+  await chrome.goto(url, 1400);
+  t.check('account: still there after reloading, without a signer', await ev('!!__dp.account') && (await ev(`fetch('/api/me').then((r) => r.status)`)) === 200);
+  // offline: the run waits in the queue, with its owner, and goes out later
+  const real = `window.__f = window.__f || window.fetch;`;
+  await ev(`${real} window.fetch = (u, o) => (String(u) === '/api/score' ? Promise.reject(new Error('offline')) : window.__f(u, o))`);
+  await startRun(); await chrome.waitFor(`__dp.state === 'over'`, 25000); await sleep(500);
+  t.check('offline: the run waits, with whose it is', await ev(`JSON.parse(localStorage.getItem('dp-queue')).some((x) => x.pk === __dp.account.pubkey)`));
+  await ev(`window.fetch = window.__f; window.dispatchEvent(new Event('online'))`);
+  t.check('offline: it is sent when the connection is back', await chrome.waitFor(`localStorage.getItem('dp-queue') === '[]'`, 5000));
+  await click('home'); await sleep(200); await click('rank-btn'); await sleep(500);
   await click('rank-del');
   t.check('delete asks for confirmation first', /Seguro/.test(await ev(`document.querySelector('#rank-del span').textContent`)));
   await click('rank-del');
-  t.check('second click deletes the player data', await chrome.waitFor(`/borrado/.test(document.getElementById('rank-msg').textContent)`, 8000));
+  t.check('second click deletes the player data and logs out', await chrome.waitFor(`/borrado/.test(document.getElementById('rank-msg').textContent) && !__dp.account`, 8000));
   await sleep(500);
-  t.check('ranking is empty again, local nickname cleared', /Aún no hay|Esta semana aún no hay/.test(await ev(`document.getElementById('rank-body').textContent`)) && (await ev(`localStorage.getItem('dp-nick')`)) === '');
-  const gone = await (await fetch(`${base}/api/ranking?board=all&period=week`)).json();
-  t.check('API confirms the data is gone', gone.rows.length === 0 && gone.total === 0);
+  t.check('ranking is empty again', /Aún no hay|Esta semana aún no hay/.test(await text('rank-body')) && (await (await fetch(`${base}/api/ranking?board=all`)).json()).total === 0);
+  // the QR way: the signer answers to our link
+  await click('rank-login'); await sleep(200);
+  await ev(`window.__pairRelays = ['${relay.url}']`);
+  await click('acct-link');
+  t.check('account: "Signer app" shows a QR and a link', await chrome.waitFor(`!document.getElementById('acct-qr').hidden && !!document.querySelector('#acct-code path')`, 5000));
+  const pair = await ev(`document.getElementById('acct-open').getAttribute('href')`);
+  t.check('account: the link asks only for permission to sign the login', /^nostrconnect:\/\/[0-9a-f]{64}\?/.test(pair) && new URL(pair).searchParams.get('perms') === 'sign_event:27235', pair);
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 340, deviceScaleFactor: 2, mobile: true }); await sleep(300);
+  t.check('account: the QR fits a landscape phone', await ev(`document.getElementById('acct-code').getBoundingClientRect().height <= document.getElementById('acct-body').clientHeight`));
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 560, deviceScaleFactor: 1, mobile: false });
+  const phone = startMockSigner(relay.url); await sleep(200); phone.scan(pair);
+  t.check('account: scanning it logs in', await chrome.waitFor(`__dp.account?.pubkey === '${phone.pubkey}'`, 10000), await text('acct-msg'));
+  await click('acct-logout');
+  t.check('account: logging out keeps the progress', await chrome.waitFor(`!__dp.account`, 5000) && (await ev(`fetch('/api/me').then((r) => r.status)`)) === 401 && (await ev('__dp.stats.runs')) >= 1);
+  phone.close(); await esc(); await esc();
+  // the browser extension
+  await ev(EXT('bea')); await click('acct-chip'); await sleep(300);
+  t.check('account: with an extension its button appears', !(await hidden('acct-ext')));
+  await click('acct-ext');
+  t.check('account: the extension logs in with one signature', await chrome.waitFor(`/Hola/.test(document.getElementById('acct-msg').textContent)`, 8000) && (await ev('window.__asked')) === 1);
+  await click('acct-logout'); await chrome.waitFor(`!__dp.account`, 5000);
+  await ev(`window.nostr = { signEvent: async (e) => { const x = await (await fetch('/__sign?u=bea', { method: 'POST', body: JSON.stringify({ ...e, tags: [['u', 'https://evil.example']] }) })).json(); return x; } }`);
+  await click('acct-ext');
+  t.check('account: an answer that is not what was asked is thrown away', await chrome.waitFor(`/No se pudo entrar/.test(document.getElementById('acct-msg').textContent)`, 8000) && !(await ev('!!__dp.account')));
+  await ev(`window.nostr = { signEvent: () => new Promise(() => {}) }`);
+  await click('acct-ext'); await sleep(200); await esc(); await sleep(100); await click('acct-chip'); await sleep(200);
+  t.check('account: closing the dialog cancels the wait', !(await ev(`document.getElementById('acct-ext').disabled`)) && (await text('acct-msg')) === '');
+  await esc();
+  // names for duel links
+  t.check('duels: the profile name becomes a short plain one', (await ev(`['⚡ Ana López ⚡', '--x', '日本語テキスト名前長い長い', '🔥'].map(duelName).join('|')`)) === 'ANA LÓPEZ|X|日本語テキスト名前長|');
 
   /* ---- feel: jump buffer, fast fall, near misses, screen shake ---- */
   await fresh(); await startRun('dino'); await noObstacles(); await grounded();
@@ -1905,7 +1931,7 @@ try {
   t.check('duel: a name that is not a nickname is replaced', await ev(`['<b>X</b>', 'DEMASIADOLARGO', '../X', ''].every((n) => __dp.parseDuel('?duel=abc.50.dino.n.' + encodeURIComponent(n)).name === 'TU RIVAL')`));
   // playing one
   const duelUrl = (q) => base + '/index.html?test=1&season=off&duel=' + q;
-  await fresh(`localStorage.setItem('dp-nick', 'ANA'); localStorage.setItem('dp-mode', 'zen'); localStorage.setItem('dp-hi-dino', '260')`);
+  await fresh(`localStorage.setItem('dp-mode', 'zen'); localStorage.setItem('dp-hi-dino', '260')`);
   await chrome.goto(duelUrl('3039.300.cat.h.RAUL'), 1400);
   t.check('duel: the menu shows the challenge instead of the tag line', !(await hidden('duel')) && (await hidden('tag')) && /RAUL te reta! 300 puntos con Gato en difícil/.test(await ev(`document.getElementById('duel-text').textContent`)) && (await ev(`document.querySelector('#play span').textContent`)) === 'JUGAR DUELO', await ev(`document.getElementById('duel-text').textContent`));
   t.check('duel: the mode buttons are hidden (the duel sets the mode)', (await hidden('mode')) && (await hidden('zone')));
@@ -2164,5 +2190,5 @@ try {
 } catch (e) {
   t.check('suite crashed: ' + e.message, false);
 }
-await chrome.close(); site.close(); redis.close();
+await chrome.close(); site.close(); relay.close();
 process.exit(t.done() ? 1 : 0);

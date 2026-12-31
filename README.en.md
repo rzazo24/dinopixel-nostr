@@ -1,12 +1,15 @@
-# DinoPixel
+# DinoPixel Nostr
 
 *[Español](README.md) · English*
 
-**[Play now: dinopixel-game.vercel.app](https://dinopixel-game.vercel.app/)**
+**[Play now: dino.hivescope.xyz](https://dino.hivescope.xyz/)**
+
+A Nostr version of [DinoPixel](https://github.com/rzazo24/dinopixel-game): log in with your account (**NIP-07** extension or
+**NIP-46** signer), the ranking shows your name and picture, and your records are published on Nostr. You can play without an account.
 
 A run-and-jump game in the style of Chrome's dinosaur, in full-color pixel art, with **13 unlockable animals**, each
-with its own ability. It runs in the browser and can be installed as a **PWA** (works offline). No dependencies and
-no build step: plain HTML, CSS and JavaScript. The game is available in **Spanish and English**.
+with its own ability. It runs in the browser and can be installed as a **PWA** (works offline). The game has no
+dependencies and no build step: plain HTML, CSS and JavaScript. The game is available in **Spanish and English**.
 
 | Menu | In game |
 |---|---|
@@ -288,72 +291,57 @@ turned off; turning them back on replays the tutorial.
 - **Ranking**: *Ranking* button in the menu and the pause screen (see below), with an option to delete your data.
 - **Help**: *Help* button in the menu and the pause screen (or the `H` key), with controls, animals and tips.
 
-## Cloud save
+## Your Nostr account
 
-**Save** button (cloud) in the menu. When you turn it on, the server gives you a **recovery code**
-(`XXXXX-XXXXX`): with it you can get your progress back on another phone or after clearing the browser data. No
-accounts or passwords.
+**Log in** button in the menu. Three ways, and the game never sees your secret key in any of them:
 
-- **What is saved:** records, coins, purchases, colors, hats, achievements, stats, the daily challenge streak, the
-  nickname and your ranking identity. Device settings (speed, volume, music, effects, vibration, language) are not
-  saved.
-- **When:** by itself after every run, when buying in the shop, when changing your nickname and when closing the
-  app; and with *Save now*.
-- **Restore** replaces the progress on the device (with double confirmation). If you play on two phones at once
-  with the same code, the last saved run wins.
-- **Privacy and security:** the server doesn't store the code, only a hash of it; loading is limited to 20 tries per
-  hour and IP so codes can't be guessed; *Delete server copy* removes it, and if unused it expires after ~13 months.
+- **Browser extension** (NIP-07), if there is one.
+- **Signer app** (NIP-46): a `nostrconnect://` QR for Amber, Clave and the like, or a link to open it on the same phone.
+- **`bunker://` address** (NIP-46), pasted by hand. It is not kept.
 
-Endpoints: `POST /api/save` (`{ data }` creates, `{ code, data }` updates, `{ code, delete: true }` deletes) and
-`POST /api/load` (`{ code }`).
+You sign **once**: a `kind 27235` event (NIP-98) that is only good for this site, for 10 minutes and one time. The server answers
+with a session cookie (`HttpOnly`, `SameSite=Strict`; 180 days since last use), so the signer is not needed while you play. The
+game cannot post anything as you. With [HiveScope Bunker](https://github.com/rzazo24/hivescope-bunker), a connection that signs
+only this login is enough:
+
+```bash
+./hivescope-bunker add dino panel --url https://dino.hivescope.xyz/
+```
+
+The cryptography ([signer/](signer/), bundled into `js/vendor/signer.js` with `npm run signer`) is only downloaded when that screen opens.
 
 ## Global ranking
 
-Online ranking with a **nickname**, in two periods: **Week** (resets by itself every Monday at 00:00 UTC, with a
-countdown) and **All time**. Each has a global board and one per animal (top 20 and your position), and each row
-shows the icon of the animal that set the score. It opens from the *Ranking* button in the menu or the pause
-screen; when you die, the game shows your position.
+Two periods: **Week** (resets every Monday at 00:00 UTC) and **All time**, each with a global board and one per animal (top 20 and
+your position). Names and pictures come from Nostr profiles; pictures go through our server, so their hosts never see the players.
 
-- **How it works:** Vercel functions in [api/](api/) (no dependencies) store the scores in
-  [Upstash Redis](https://upstash.com/) through its REST API. Only your nickname (always in capitals), a random id
-  and your best score are stored (the IP is used briefly to limit submissions and is not stored).
-- **Offline:** the score is kept and sent when the network comes back. If the ranking isn't set up, the game works
-  the same and the ranking screen says it isn't available.
-- **Cheating:** there is no perfect protection in a browser game. The server signs each run when it starts, checks
-  that the elapsed time matches the score, accepts each run only once, limits submissions per player and IP and
-  filters nicknames. It stops casual cheating, not someone determined.
+- **On Nostr:** your best score with each animal is published as a `kind 30762` event,
+  [Gamestr's score draft](https://github.com/teamgamestr/gamestr/blob/master/NIP.md), signed by the **game's key** and with your
+  public key in `p`. If players signed them, anyone could publish any score.
+- **Cheating:** there is no perfect protection in a browser game. The server signs each run when it starts, checks that the time gone
+  by fits the score, takes each run once and limits submissions. It stops casual cheating, not someone determined.
+- **Offline:** the score is kept and sent when the network is back.
+- **Privacy:** we store your public key, your profile's name and picture, and your best scores. The IP is used for a moment, in
+  memory, to limit submissions. *Delete my data* removes everything from the server and asks relays to delete the events (NIP-09);
+  relays usually do, but nobody can make them.
 
-**Turning it on in Vercel** (once):
-
-1. In the Vercel project: *Storage → Create Database → Upstash (Redis)*. The **Free** plan is more than enough.
-2. Connect it to the project. Vercel creates the `KV_REST_API_URL` and `KV_REST_API_TOKEN` variables
-   (`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` also work).
-3. Redeploy. Optional: set `SCORE_SECRET` to sign runs with your own key.
-
-Endpoints: `GET /api/start`, `POST /api/score`, `GET /api/ranking?board=all|dino|cat|dog|bunny|chick|peng`,
-`POST /api/name`, `POST /api/delete`. `ranking` accepts `period=week|all`.
-
-Upstash archives free databases that go unused for a while: a daily Vercel cron ([vercel.json](vercel.json)) calls
-`GET /api/ping`, which writes down the time to keep the database active. Opening
-`/api/ping`, `lastCron` says when it last ran (`null` = never).
-
-**Privacy:** only your nickname (in capitals), your best score and a random id generated on your device are stored.
-The *Delete my data* button on the ranking screen (with double confirmation) removes your nickname and your scores
-from every board and generates a new id. Ranking queries are rate-limited per IP to keep costs down.
+The server is in [server/](server/): Node 24, SQLite and `nostr-tools`. Endpoints: `GET /api/challenge`, `POST /api/login`,
+`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` and
+`POST /api/delete`.
 
 ## Tests
 
-No dependencies: Node 22+ and Chrome/Chromium.
+Node 24+, Chrome/Chromium and `npm ci`.
 
 ```bash
-node tests/run.mjs        # syntax + API tests + game tests in Chrome (~1 min)
-node tests/api.test.mjs   # API only (validation, anti-cheat, weekly ranking, deletion, limits)
-node tests/ui.test.mjs    # game only (menu, run, abilities, achievements, ranking, PWA, languages)
+npm test                  # syntax + API + the game in Chrome (about 10 min)
+npm run test:server       # only the API (seconds)
+node tests/ui.test.mjs    # only the game
 ```
 
-The tests start a mock Redis and a local server that runs `api/*.js` like Vercel does, and drive Chrome through
-DevTools. The game exposes `window.__dp` only when the URL has `?test=1`. If Chrome isn't on the `PATH`, set
-`CHROME_BIN`. GitHub Actions ([.github/workflows/test.yml](.github/workflows/test.yml)) runs them on every push.
+They start a mock relay and signer and the real server with its database in memory, and drive Chrome over DevTools under the same
+security policy (CSP) as production. The game exposes `window.__dp` only with `?test=1` in the URL. If Chrome is not on the `PATH`,
+set `CHROME_BIN`.
 
 ## Sharing
 
@@ -368,19 +356,22 @@ matches even if the scores drift apart; what depends on the score (zone, birds, 
 ## Running it locally
 
 ```bash
-python3 -m http.server 8080
-# open http://localhost:8080
+npm ci
+npm run dev     # open http://localhost:8080
 ```
 
-It has to be served over `http://localhost` (or HTTPS): the service worker doesn't work when opening the file with
-`file://`. With this server the ranking shows as unavailable; to try it locally you need `vercel dev` with the
-Upstash variables.
+The ranking works, with its database in memory and no relays: nothing is published.
 
-## Deploying to Vercel
+## Deploying
 
-It is a static site: in Vercel choose the **Other** preset, with no *Build Command* or *Output Directory*.
-[vercel.json](vercel.json) already sets the cache headers for `sw.js` and the manifest.
-The project includes **Vercel Analytics**; turn it on in the project's *Analytics* tab.
+```bash
+./scripts/deploy.sh ~/proyectos/nostr-relay-khatru dino.hivescope.xyz
+```
+
+It builds the API's container ([deploy/compose.yml](deploy/compose.yml)), with no published ports, copies the site and adds its block to
+the relay's Caddy, which validates before reloading. The first time it creates the game's key in `~/.config/dinopixel/key` (showing only
+the public one); data lives in `~/.local/share/dinopixel`. **Back up both**: without the key, published records can no longer be updated
+or deleted.
 
 ## PWA: releasing a new version
 
@@ -388,7 +379,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-v115';   // -> 'dinopixel-v116', ...
+const CACHE = 'dinopixel-nostr-v1';   // -> 'dinopixel-nostr-v2', ...
 ```
 
 Install notes:
@@ -428,11 +419,15 @@ js/             the game, split by topic and loaded in this order:
   controls.js     icons, volume, speed, loop, pause and input
   screens.js      help, sharing and achievements
   ranking.js      online ranking
+  account.js      Nostr account: log in and out
   daily.js        daily challenge
-  cloud.js        cloud save (recovery code)
+  cloud.js        cloud save (hidden until it works per account)
+  vendor/signer.js  NIP-07 and NIP-46, made from signer/
   menu.js         menu, settings, install, PWA and test hook
 sw.js           service worker (cache, new version notice)
-api/            ranking functions (Vercel Functions + Upstash Redis)
+server/         the API: accounts, ranking and publishing on Nostr
+signer/         source of js/vendor/signer.js
+deploy/         container and Caddy block
 tests/          automated tests (API and browser)
 manifest.json   PWA data
 icons/          app icons

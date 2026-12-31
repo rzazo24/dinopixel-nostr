@@ -1,0 +1,28 @@
+// Storage: one SQLite file. It holds players, sessions, scores and the Nostr events still to be delivered.
+import { DatabaseSync } from 'node:sqlite';
+
+export function openDb(file) {
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 3000;
+    CREATE TABLE IF NOT EXISTS players (pubkey TEXT PRIMARY KEY, name TEXT, picture TEXT, profile_at INTEGER NOT NULL DEFAULT 0) STRICT;
+    CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, pubkey TEXT NOT NULL, expires INTEGER NOT NULL) STRICT;
+    CREATE TABLE IF NOT EXISTS used (nonce TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
+    -- period: 'all' or the Monday of the week; board: 'all' or an animal. One row per player: their best.
+    CREATE TABLE IF NOT EXISTS scores (period TEXT NOT NULL, board TEXT NOT NULL, pubkey TEXT NOT NULL, score INTEGER NOT NULL,
+      animal TEXT NOT NULL, gear TEXT, hard INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (period, board, pubkey)) STRICT;
+    CREATE INDEX IF NOT EXISTS scores_rank ON scores (period, board, score DESC, at);
+    -- date of the last event made for each address: a newer one must be dated later or relays would keep the old one
+    CREATE TABLE IF NOT EXISTS published (d TEXT PRIMARY KEY, pubkey TEXT NOT NULL, created_at INTEGER NOT NULL, live INTEGER NOT NULL) STRICT;
+    CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, event TEXT NOT NULL, since INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL) STRICT;
+  `);
+  const cache = new Map();
+  const q = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
+  return {
+    get: (sql, ...a) => q(sql).get(...a),
+    all: (sql, ...a) => q(sql).all(...a),
+    run: (sql, ...a) => q(sql).run(...a).changes,
+    tx(fn) { db.exec('BEGIN IMMEDIATE'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } },
+    close: () => db.close(),
+  };
+}

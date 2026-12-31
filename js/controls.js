@@ -33,6 +33,7 @@ const ICONS = {
   globe: ['00111100', '01011010', '10011001', '11111111', '10011001', '10011001', '01011010', '00111100'],
   gear: ['00011000', '01111110', '01100110', '11000011', '11000011', '01100110', '01111110', '00011000'],
   cloud: ['00000000', '00111000', '01111100', '01111110', '11111111', '11111111', '01111110', '00000000'],
+  user: ['00111100', '00111100', '00111100', '00011000', '01111110', '11111111', '11111111', '11111111'],
   phone: [                                       // a phone: thin bezel, big screen, speaker slit, home button
     '011111110', '111111111', '111000111', '111111111', '100000001', '100000001', '100000001', '100000001',
     '100000001', '100000001', '100000001', '111111111', '111101111', '111111111', '011111110',
@@ -183,6 +184,7 @@ function press() {
 
 const MAZE_KEYS = { ArrowRight: [1, 0], KeyD: [1, 0], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowDown: [0, 1], KeyS: [0, 1], ArrowUp: [0, -1], KeyW: [0, -1] };
 document.addEventListener('keydown', (e) => {
+  if (!acctEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeAcct(); } return; }
   if (!cloudEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeCloud(); } return; }
   if (!dailyEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeDaily(); } return; }
   if (!shopEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeShop(); } return; }

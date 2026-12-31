@@ -1,0 +1,30 @@
+# The API. No published port: only Caddy reaches it, over the network of the relay deployment. scripts/deploy.sh fills in the variables.
+name: dinopixel
+services:
+  api:
+    build: { context: .., dockerfile: server/Dockerfile }
+    container_name: dinopixel
+    restart: unless-stopped
+    user: "${DINO_UID:?}:${DINO_GID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    environment:
+      ORIGIN: ${DINO_ORIGIN:?}
+      DATA_DIR: /data
+      KEY_FILE: /key
+      RELAYS: ${DINO_RELAYS:-wss://relay.hivescope.xyz,wss://nos.lol,wss://relay.primal.net}
+      PROFILE_RELAYS: ${DINO_PROFILE_RELAYS:-wss://purplepag.es,wss://relay.primal.net,wss://nos.lol,wss://relay.hivescope.xyz}
+    volumes:
+      - ${DINO_DATA:?}:/data
+      - ${DINO_KEY:?}:/key:ro
+    networks: [relay]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+networks:
+  relay: { external: true, name: nostr-relay-khatru_internal }

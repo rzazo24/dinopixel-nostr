@@ -1,12 +1,12 @@
 // Runs everything: syntax check of every JS file, then the API and UI suites.
-//   node tests/run.mjs            (needs Node 22+ and Chrome/Chromium; set CHROME_BIN if Chrome is not on the PATH)
+//   node tests/run.mjs            (needs Node 24+, npm ci and Chrome/Chromium; set CHROME_BIN if Chrome is not on the PATH)
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { ROOT } from './lib.mjs';
 
-const files = ['sw.js', ...fs.readdirSync(path.join(ROOT, 'js')).map((f) => 'js/' + f), ...fs.readdirSync(path.join(ROOT, 'api')).map((f) => 'api/' + f), ...fs.readdirSync(path.join(ROOT, 'tests')).map((f) => 'tests/' + f)]
+const files = ['sw.js', ...fs.readdirSync(path.join(ROOT, 'js')).map((f) => 'js/' + f), ...['server', 'scripts'].flatMap((d) => fs.readdirSync(path.join(ROOT, d)).map((f) => d + '/' + f)), ...fs.readdirSync(path.join(ROOT, 'tests')).map((f) => 'tests/' + f)]
   .filter((f) => /\.(m?js)$/.test(f));
 let failed = 0;
 console.log('== Syntax');
@@ -21,6 +21,8 @@ try { new vm.Script(page, { filename: 'all js/*.js together' }); } catch (e) { f
 const fns = [...page.matchAll(/^(?:async )?function\*? (\w+)/gm)].map((m) => m[1]), twice = fns.filter((n, i) => fns.indexOf(n) !== i);
 if (twice.length) { failed++; console.log('  FAIL  functions declared twice: ' + twice.join(', ')); }
 console.log(failed ? `-- Syntax: ${failed} file(s) with errors` : `-- Syntax: ${files.length}/${files.length} files ok`);
+
+if (spawnSync(process.execPath, [path.join(ROOT, 'scripts/build-signer.mjs'), '--check'], { stdio: 'inherit' }).status !== 0) failed++;
 
 for (const s of ['api.test.mjs', 'ui.test.mjs']) {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tests', s)], { stdio: 'inherit' });

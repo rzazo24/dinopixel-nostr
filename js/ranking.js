@@ -1,19 +1,12 @@
-// DinoPixel - ranking online: API, apodo, cola sin conexión, pantalla.
+// DinoPixel - ranking online: API, cola sin conexión, pantalla.
 // Classic script: shares the page's global scope with the other js/ files, loaded in order by index.html.
 'use strict';
 
 /* ---------- online ranking ---------- */
-// Backend: /api/* Vercel functions + Upstash Redis. Everything here degrades silently if the backend is missing or offline.
-const rankEl = $('rank'), rankBody = $('rank-body'), rankMsg = $('rank-msg'), nickInput = $('nick-input');
-const NICK_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u;
-function newPid() {
-  const a = new Uint8Array(16);
-  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a); else a.forEach((_, i) => { a[i] = Math.random() * 256 | 0; });
-  return [...a].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-let pid = store.get('dp-pid', '');
-if (!/^[a-f0-9]{32}$/.test(pid)) { pid = newPid(); store.set('dp-pid', pid); }
-let nick = store.get('dp-nick', '').toUpperCase();
+// Backend: /api/* (server/ in this repo). Everything here degrades silently if it is missing or offline.
+// Players are Nostr accounts (see account.js); `nick` is only the short name that goes in duel links.
+const rankEl = $('rank'), rankBody = $('rank-body'), rankMsg = $('rank-msg');
+let nick = '';
 let rankBoard = 'all', rankPeriod = 'week', rankReq = 0, nagged = false;
 
 async function api(path, body) {
@@ -39,18 +32,19 @@ function submitRun() {
   if (duel) return;                                // nor duels: their course is known and can be practised
   const run = { animal: animal.id, gear, hard: runMode === 'hard', score: sc, t: runToken };
   runToken = null;
-  if (!nick) {
+  if (!account) {
     if (!pendingRun || run.score > pendingRun.score) pendingRun = run;
-    if (!nagged) {                                   // ask for a nickname once per session
+    if (!nagged) {                                   // offered once per session
       nagged = true;
-      setTimeout(() => { if (inGame && state === 'over' && rankEl.hidden) openRank(L('¡Buena partida! Elige un apodo para guardar tu puntuación.', 'Nice run! Pick a nickname to save your score.')); }, 700);
+      setTimeout(() => { if (inGame && state === 'over' && acctEl.hidden && !account) openAcct(L('¡Buena partida! Entra con Nostr para guardar tu puntuación.', 'Nice run! Log in with Nostr to save your score.')); }, 700);
     }
     return;
   }
   sendScore(run);
 }
 async function sendScore(run) {
-  const r = await api('/api/score', { pid, nick, ...run });
+  const pk = account && account.pubkey;
+  const r = await api('/api/score', run);
   if (r.ok) {
     lastRank = r.data;
     if (r.data.all && r.data.all.rank <= 3) stats.podium = 1;
@@ -58,27 +52,26 @@ async function sendScore(run) {
     checkAch();
     flushQueue();
   }
-  else if (retryable(r)) queueRun(run);
+  else if (r.status === 401) { sessionLost(); pendingRun = run; }
+  else if (pk && retryable(r)) queueRun(run, pk);
 }
-function queueRun(run) {
-  let q = [];
-  try { q = JSON.parse(store.get('dp-queue', '[]')); } catch { /* ignore */ }
-  q.push({ ...run, nick });
-  store.set('dp-queue', JSON.stringify(q.slice(-5)));
+function readQueue() {
+  try { const q = JSON.parse(store.get('dp-queue', '[]')); return Array.isArray(q) ? q : []; } catch { return []; }
 }
+function queueRun(run, pk) { store.set('dp-queue', JSON.stringify([...readQueue(), { ...run, pk }].slice(-5))); }   // pk: whose run it is
 let flushing = false;
 async function flushQueue() {
-  if (flushing) return;
-  let q = [];
-  try { q = JSON.parse(store.get('dp-queue', '[]')); } catch { /* ignore */ }
-  if (!q.length) return;
+  if (flushing || !account) return;
+  const pk = account.pubkey, mine = readQueue().filter((x) => x.pk === pk);
+  if (!mine.length) return;
   flushing = true;
-  const left = [];
-  for (const run of q) {
-    const r = await api('/api/score', { pid, ...run });
-    if (retryable(r)) left.push(run);
+  const done = new Set();
+  for (const { pk: _, ...run } of mine) {
+    const r = await api('/api/score', run);
+    if (r.status === 401) { sessionLost(); break; }   // they wait for the player to log in again
+    if (!retryable(r)) done.add(run.t);
   }
-  store.set('dp-queue', JSON.stringify(left));
+  store.set('dp-queue', JSON.stringify(readQueue().filter((x) => !done.has(x.t))));   // read again: a run may have joined meanwhile
   flushing = false;
 }
 window.addEventListener('online', flushQueue);
@@ -102,10 +95,9 @@ buildRankTabs();
 function openRank(msg) {
   if (inGame && state === 'running') setPaused(true);
   rankMsg.textContent = msg || '';
-  nickInput.value = nick;
   rankEl.hidden = false;
   loadRank(rankBoard);
-  (msg ? nickInput : $('rank-close')).focus();
+  $('rank-close').focus();
 }
 function closeRank() {
   resetDeleteLabel();
@@ -119,7 +111,7 @@ async function loadRank(board) {
   slideTo($('rank-tabs'), '.on');
   $('rank-period').querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.period === rankPeriod));
   rankBody.innerHTML = '<p class="note">' + L('Cargando...', 'Loading...') + '</p>';
-  const r = await api('/api/ranking?board=' + board + '&period=' + rankPeriod + '&pid=' + pid);
+  const r = await api('/api/ranking?board=' + board + '&period=' + rankPeriod);
   if (mine !== rankReq) return;                      // a newer tab was opened meanwhile
   if (!r.ok) {
     const why = r.status === 0 ? L('Sin conexión. Inténtalo más tarde.', 'No connection. Try again later.')
@@ -144,7 +136,7 @@ function renderRank(d) {
   }
   const tbl = document.createElement('table'); tbl.className = 'lb';
   let boosted = false, anyHard = false;
-  const add = (rk, n, sc, me, aid, gid, hard) => {
+  const add = ({ r: rk, n, p, s: sc, me, a: aid, g: gid, h: hard }) => {
     const tr = tbl.insertRow(); if (me) tr.className = 'me';
     tr.insertCell().textContent = '#' + rk;
     const ic = tr.insertCell(); ic.className = 'ico';
@@ -152,39 +144,23 @@ function renderRank(d) {
     if (an) ic.appendChild(spriteCanvas(an.frames[0], 1));   // the animal that set this score
     const gr = GEAR.find((x) => x.id === gid && x.img);
     if (gr) { const gc = spriteCanvas(gr.img, 1); gc.className = 'gear'; gc.title = gr.name; ic.appendChild(gc); }   // and the gear it wore
-    tr.insertCell().textContent = n;                 // textContent: nicknames are never interpreted as HTML
+    const who = tr.insertCell(); who.className = 'who';
+    if (p) who.append(avatar(p, 18));
+    who.append(n);                                   // as text: names are never interpreted as HTML
     const nc = tr.insertCell(); nc.textContent = sc + (gr ? ' *' : '');   // * = made with a power-up accessory (legend below)
     if (gr) { tr.classList.add('boosted'); boosted = true; }
     if (hard) { const b = document.createElement('span'); b.className = 'hard'; b.textContent = L('DIF', 'HARD'); b.title = L('Modo difícil', 'Hard mode'); nc.prepend(b); anyHard = true; }
   };
-  d.rows.forEach((x) => add(x.r, x.n, x.s, x.me, x.a, x.g, x.h));
+  d.rows.forEach(add);
   if (d.me && !d.rows.some((x) => x.me)) {
     const c = tbl.insertRow().insertCell(); c.colSpan = 4; c.className = 'sep'; c.textContent = '...';
-    add(d.me.r, d.me.n, d.me.s, true, d.me.a, d.me.g, d.me.h);
+    add(d.me);
   }
   const foot = document.createElement('p'); foot.className = 'note';
   foot.textContent = d.total + (d.total === 1 ? L(' jugador', ' player') : L(' jugadores', ' players')) + (d.endsAt ? L(' - Se reinicia en ', ' - Resets in ') + countdown(d.endsAt) : '');
   if (anyHard) foot.textContent = L('DIF = modo difícil - ', 'HARD = hard mode - ') + foot.textContent;
   if (boosted) foot.textContent = L('* Con accesorio potenciador - ', '* With a power-up accessory - ') + foot.textContent;
   rankBody.append(tbl, foot);
-}
-async function saveNick() {
-  const v = nickInput.value.normalize('NFC').replace(/\s+/g, ' ').trim().toUpperCase();
-  const len = [...v].length;
-  if (!len || len > 10 || !NICK_RE.test(v)) { rankMsg.textContent = L('Apodo no válido: 1-10 letras o números (se permite . _ -).', 'Invalid nickname: 1-10 letters or numbers (. _ - allowed).'); return; }
-  rankMsg.textContent = L('Guardando...', 'Saving...');
-  const r = await api('/api/name', { pid, nick: v });
-  if (r.status === 400) { rankMsg.textContent = r.data.error === 'banned' ? L('Ese apodo no está permitido.', 'That nickname is not allowed.') : L('Apodo no válido.', 'Invalid nickname.'); return; }
-  nick = v;
-  store.set('dp-nick', nick);
-  cloudSaveSoon();
-  rankMsg.textContent = L('Apodo guardado.', 'Nickname saved.');
-  if (pendingRun) {
-    const run = pendingRun; pendingRun = null;
-    await sendScore(run);
-    if (lastRank) rankMsg.textContent = L('¡Guardado! Eres el #' + lastRank.all.rank + ' del ranking global.', 'Saved! You are #' + lastRank.all.rank + ' in the global ranking.');
-  }
-  loadRank(rankBoard);
 }
 let delTimer = null;
 function resetDeleteLabel() {
@@ -201,23 +177,17 @@ async function deleteMyData() {
   }
   resetDeleteLabel();
   rankMsg.textContent = L('Borrando...', 'Deleting...');
-  const r = await api('/api/delete', { pid });
-  if (!r.ok) { rankMsg.textContent = L('No se pudo borrar. Inténtalo más tarde.', 'Could not delete. Try again later.'); return; }
-  nick = ''; pendingRun = null; lastRank = null;
-  store.set('dp-nick', ''); store.set('dp-queue', '[]');
-  pid = newPid(); store.set('dp-pid', pid);        // a fresh id: nothing links the old data to this device
-  nickInput.value = '';
+  const r = await api('/api/delete', {});
+  if (!r.ok && r.status !== 401) { rankMsg.textContent = L('No se pudo borrar. Inténtalo más tarde.', 'Could not delete. Try again later.'); return; }
+  if (r.status === 401) { sessionLost(); rankMsg.textContent = L('La sesión ha caducado: entra otra vez para borrar tus datos.', 'Your session has expired: log in again to delete your data.'); return; }
+  const pk = account && account.pubkey;
+  store.set('dp-queue', JSON.stringify(readQueue().filter((x) => x.pk !== pk)));
+  pendingRun = null; lastRank = null;
+  setAccount(null);
   rankMsg.textContent = L('Tus datos se han borrado del ranking.', 'Your data has been deleted from the ranking.');
   loadRank(rankBoard);
 }
 $('rank-del').addEventListener('click', deleteMyData);
-$('nick-save').addEventListener('click', saveNick);
-nickInput.addEventListener('input', () => {       // force capitals while typing, keeping the caret where it was
-  const a = nickInput.selectionStart, b = nickInput.selectionEnd;
-  nickInput.value = nickInput.value.toUpperCase();
-  try { nickInput.setSelectionRange(a, b); } catch { /* not supported */ }
-});
-nickInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveNick(); } });
 $('rank-period').querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { rankPeriod = b.dataset.period; loadRank(rankBoard); }));
 $('rank-close').addEventListener('click', closeRank);
 $('rank-btn').addEventListener('click', () => openRank());

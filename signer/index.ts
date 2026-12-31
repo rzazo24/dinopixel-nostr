@@ -1,0 +1,99 @@
+// Logging in with a Nostr signer. Bundled into js/vendor/signer.js (npm run signer) and only downloaded when someone opens a connection:
+// playing never needs it. It asks for ONE signature, the login, and keeps nothing: no key, no connection.
+import { generateSecretKey, verifyEvent, type Event } from 'nostr-tools'
+import { SimplePool } from 'nostr-tools/pool'
+import { bytesToHex } from 'nostr-tools/utils'
+import { encode } from 'uqr'
+import { Nip46Client } from './nip46.js'
+
+const HEX64 = /^[0-9a-f]{64}$/
+const NAME = 'DinoPixel'
+const PERMS = 'sign_event:27235'
+/** Where a phone signer answers to our QR (Clave listens on the first one). Same pair as Quill. */
+const PAIR_RELAYS = ['wss://relay.powr.build', 'wss://relay.damus.io']
+const APPROVE_MS = 180_000
+
+export interface Challenge { challenge: string; url: string }
+interface Template { kind: number; content: string; tags: string[][]; created_at: number }
+interface Opts { signal?: AbortSignal; onAuthUrl?: (url: string) => void; relays?: string[]; loopback?: boolean }
+
+const template = (c: Challenge): Template => ({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', c.url], ['method', 'POST'], ['challenge', c.challenge]] })
+
+/** What the signer returned must be exactly what was asked for. (The server checks it again.) */
+function checked(raw: unknown, t: Template): Event {
+  const e = raw as Event
+  if (!e || e.kind !== t.kind || JSON.stringify(e.tags) !== JSON.stringify(t.tags) || !verifyEvent(e)) throw new Error('bad-answer')
+  return { id: e.id, pubkey: e.pubkey, created_at: e.created_at, kind: e.kind, tags: e.tags, content: e.content, sig: e.sig }
+}
+
+function until<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  return new Promise((ok, no) => {
+    const stop = () => no(new Error('cancelled')), t = setTimeout(() => no(new Error('timeout')), APPROVE_MS)
+    if (signal?.aborted) stop()
+    signal?.addEventListener('abort', stop, { once: true })
+    p.then(ok, no).finally(() => { clearTimeout(t); signal?.removeEventListener('abort', stop) })
+  })
+}
+
+interface Nip07 { signEvent(t: Template): Promise<unknown> }
+export const hasExtension = (): boolean => typeof (window as { nostr?: Nip07 }).nostr?.signEvent === 'function'
+
+/** NIP-07: a browser extension. */
+export async function viaExtension(c: Challenge, o: Opts = {}): Promise<Event> {
+  const x = (window as { nostr?: Nip07 }).nostr
+  if (!x) throw new Error('no-extension')
+  const t = template(c)
+  return checked(await until(x.signEvent({ ...t, tags: t.tags.map((g) => [...g]) }), o.signal), t)
+}
+
+/** Runs `fn` with a client that is thrown away afterwards; coming back to the page asks the relays at once (phones suspend it meanwhile). */
+async function withClient<T>(secret: Uint8Array, relays: string[], o: Opts, fn: (k: Nip46Client) => Promise<T>): Promise<T> {
+  const pool = new SimplePool()
+  const k = new Nip46Client({ pool, relays, secret, onAuthUrl: (u) => { if (/^https:\/\//.test(u)) o.onAuthUrl?.(u) } })
+  const wake = () => { if (!document.hidden) k.wake() }
+  document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake)
+  try { return await fn(k) } finally {
+    document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake)
+    k.close()
+    setTimeout(() => { try { pool.close(relays) } catch { /* already closed */ } }, 100)
+  }
+}
+const askSignature = async (k: Nip46Client, c: Challenge, o: Opts): Promise<Event> => {
+  const t = template(c)
+  return checked(JSON.parse(await k.request('sign_event', [JSON.stringify(t)], { timeoutMs: APPROVE_MS, signal: o.signal })), t)
+}
+
+/** NIP-46 with an address the player pastes. Throws 'bad-address' before talking to anyone if it is not one. */
+export async function viaBunker(address: string, c: Challenge, o: Opts = {}): Promise<Event> {
+  let u: URL
+  try { u = new URL(address.trim()) } catch { throw new Error('bad-address') }
+  const signer = (u.hostname || u.pathname.replace(/^\/+/, '')).toLowerCase()
+  const relays = [...new Set(u.searchParams.getAll('relay'))].filter((r) => /^wss:\/\/[^\s/]+/.test(r) || (o.loopback && /^ws:\/\/localhost[:/]/.test(r))).slice(0, 5)
+  if (u.protocol !== 'bunker:' || !HEX64.test(signer) || !relays.length) throw new Error('bad-address')
+  return withClient(generateSecretKey(), relays, o, async (k) => {
+    k.setSigner(signer)
+    await k.request('connect', [signer, u.searchParams.get('secret') ?? '', PERMS], { timeoutMs: APPROVE_MS, signal: o.signal })
+    return askSignature(k, c, o)
+  })
+}
+
+/** NIP-46 the other way round: we show a link (as a QR, or to open on this phone) and the signer answers to it. */
+export function viaLink(getChallenge: () => Promise<Challenge>, o: Opts = {}): { uri: string; qr: string; done: Promise<Event> } {
+  const secret = generateSecretKey(), relays = o.relays ?? PAIR_RELAYS, word = bytesToHex(crypto.getRandomValues(new Uint8Array(16)))
+  const since = Math.floor(Date.now() / 1000)
+  let uri = ''
+  const done = withClient(secret, relays, o, async (k) => {
+    uri = `nostrconnect://${k.pubkey}?` + [...relays.map((r) => 'relay=' + encodeURIComponent(r)), 'secret=' + word, 'perms=' + encodeURIComponent(PERMS), 'name=' + NAME, 'url=' + encodeURIComponent(location.origin)].join('&')
+    k.setSigner(await k.waitForPairing(word, since, { timeoutMs: APPROVE_MS * 2, signal: o.signal }))
+    return askSignature(k, await getChallenge(), o) // asked for now: scanning takes a while and it lasts minutes
+  })
+  return { uri, qr: qrPath(uri), done }
+}
+
+/** The QR as one SVG path, in a square of `size` cells: "size path". */
+function qrPath(text: string): string {
+  const { data, size } = encode(text, { ecc: 'L', border: 2 })
+  let d = ''
+  data.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x} ${y}h1v1h-1z` }))
+  return size + ' ' + d
+}

@@ -1,25 +1,35 @@
-# DinoPixel
+# DinoPixel Nostr
 
-Pixel-art dino-runner PWA. Plain HTML/CSS/JS, no dependencies, no build step. Live at
-https://dinopixel-game.vercel.app/ (Vercel deploys `main` automatically). Full docs: [README.md](README.md)
-(Spanish) and [README.en.md](README.en.md) (English).
+Nostr version of the pixel-art dino-runner PWA. The game is plain HTML/CSS/JS with no build step, taken from
+https://github.com/rzazo24/dinopixel-game (remote `upstream`, history shared: `git fetch upstream && git merge upstream/main` brings its
+improvements; that remote cannot be pushed to). New here: `server/`, `signer/`, `deploy/`, [js/account.js](js/account.js).
+Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English).
 
 ## Working with the owner
 
-- Reply in **Spanish**.
-- Ship every change the same way: `node tests/run.mjs` → commit → push straight to `main` (no PRs) → wait for
-  GitHub Actions (`gh run watch`) and report the result.
-- On every user-visible release bump `CACHE` in [sw.js](sw.js) **and** the example in both READMEs
-  (`'dinopixel-vN'   // -> 'dinopixel-vN+1'`), so players get the "Nueva versión" notice.
-- Keep [README.md](README.md), [README.en.md](README.en.md) and the in-game help (`HELP` in
-  [js/screens.js](js/screens.js)) up to date with gameplay changes.
-- The owner tests on an iPhone and an Android phone (notch, landscape, installed PWA). iOS has no web vibration.
-- Production Upstash Redis holds real rankings and cloud saves: never write test data there.
+- Reply in **Spanish**. **Ask before every push or deploy** (unlike in the original game).
+- On every user-visible release bump `CACHE` in [sw.js](sw.js) and the example in both READMEs, so players get the "Nueva versión" notice.
+- Keep both READMEs and the in-game help (`HELP` in [js/screens.js](js/screens.js)) up to date.
+- The owner tests on an iPhone and an Android phone (notch, landscape, installed PWA), and signs only with their own bunker.
+- Production data (`~/.local/share/dinopixel`) and the game's key (`~/.config/dinopixel/key`) are real: never test against them, never print the key.
+
+## Accounts and scores
+
+- Login: ONE signed kind 27235 event (NIP-98 tags `u`, `method` + our `challenge`) → session cookie. The signer is not kept. Do not add
+  signatures while playing.
+- [js/account.js](js/account.js) loads `js/vendor/signer.js` only when the dialog opens. That file is generated: edit `signer/`, then
+  `npm run signer` (the tests fail if they differ).
+- [server/app.mjs](server/app.mjs) routes, [rules.mjs](server/rules.mjs) pure rules (animals must match `ANIMALS` in sprites.js),
+  [nostr.mjs](server/nostr.mjs) events and outbox. SQLite is the truth for the boards; Nostr gets the all-time best per animal
+  (kind 30762, `d` = `dinopixel:<pubkey>:<animal>`), signed by the game.
+- Names and pictures come from strangers' profiles: always text nodes, always `cleanName`, pictures only through `/avatar`.
+- The CSP lives in [deploy/dino.caddy.template](deploy/dino.caddy.template) and the tests apply it: no inline scripts, nothing from other origins.
+- Cloud save by recovery code (cloud.js, `#cloud`) is hidden: it will come back tied to the account.
 
 ## Code layout
 
 `js/*.js` are classic scripts sharing one global scope, loaded in order by [index.html](index.html) (and listed
-in `sw.js`): i18n, sprites, helpers, canvas, audio, progress, duel, engine, scenery, render, maze, cross, chicks, climb, dig, eggs, memo, portal, events, boss, perks, controls, screens, ranking, daily,
+in `sw.js`): i18n, sprites, helpers, canvas, audio, progress, duel, engine, scenery, render, maze, cross, chicks, climb, dig, eggs, memo, portal, events, boss, perks, controls, screens, ranking, account, daily,
 cloud, menu. A file may only use what earlier files define at load time. Match the existing style: dense
 one-liners, short trailing `//` comments, English comments, Spanish file headers.
 
@@ -44,7 +54,7 @@ canvas strings within it. Numbers use `toLocaleString(LOCALE)`.
 
 ## Tests
 
-`node tests/run.mjs` = syntax check + API tests (mock Redis) + UI tests (headless Chrome over CDP, ~5 min).
+`node tests/run.mjs` = syntax check + API tests (mock relay, database in memory) + UI tests (headless Chrome over CDP, ~10 min).
 
 - The game exposes `window.__dp` only with `?test=1`; add getters there in [js/menu.js](js/menu.js) when a test
   needs state.

@@ -1,0 +1,199 @@
+// The game's API. Logging in = signing ONE short-lived event (kind 27235, NIP-98); from then on a session cookie says who is playing,
+// so no signer is asked anything while you play. The server signs the scores it accepts with the game's key (see nostr.mjs).
+import crypto from 'node:crypto';
+import { verifyEvent } from 'nostr-tools';
+import * as R from './rules.mjs';
+import { createNostr } from './nostr.mjs';
+
+const LOGIN_TTL_MS = 10 * 60 * 1000;
+const SESSION_MS = 180 * 24 * 3600 * 1000;
+const PROFILE_MS = 24 * 3600 * 1000;
+const COOKIE = '__Host-dino';
+const MAX_BODY = 20000;
+const HEX64 = /^[0-9a-f]{64}$/;
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+export function createApp({ db, secret, key = null, origin, relays = [], profileRelays = [], now = Date.now, log = console.log }) {
+  const tokens = R.tokens(secret, now);
+  const nostr = createNostr({ db, key, origin, relays, profileRelays, now, log });
+
+  /* ---- limits, in memory: IP addresses are never stored ---- */
+  const hits = new Map();
+  function limited(name, limit, windowMs = 3600e3) {
+    const t = now(), h = hits.get(name);
+    if (!h || h.until <= t) { hits.set(name, { n: 1, until: t + windowMs }); return false; }
+    return ++h.n > limit;
+  }
+  // behind Caddy, which replaces whatever X-Forwarded-For the visitor sent with their real address
+  const ipOf = (req) => String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress || 'x';
+
+  /** True the first time a token is used. */
+  const spend = (nonce, ttl) => db.run('INSERT OR IGNORE INTO used (nonce, expires) VALUES (?, ?)', nonce, now() + ttl) === 1;
+
+  function sweep() {
+    const t = now();
+    for (const [k, h] of hits) if (h.until <= t) hits.delete(k);
+    db.run('DELETE FROM used WHERE expires < ?', t);
+    db.run('DELETE FROM sessions WHERE expires < ?', t);
+    db.run("DELETE FROM scores WHERE period <> 'all' AND period < ?", R.weekInfo(t - 2 * R.WEEK_MS).id);
+  }
+
+  /* ---- who is asking ---- */
+  const cookieOf = (req) => (new RegExp('(?:^|;\\s*)' + COOKIE + '=([a-f0-9]{64})(?:;|$)').exec(req.headers.cookie || '') || [])[1];
+  const setCookie = (res, v, maxAge) => res.setHeader('Set-Cookie', `${COOKIE}=${v}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`);
+  function session(req) {
+    const c = cookieOf(req);
+    const s = c && db.get('SELECT hash, pubkey, expires FROM sessions WHERE hash = ? AND expires > ?', sha(c), now());
+    return s || null;
+  }
+  const player = (pk) => { const p = db.get('SELECT * FROM players WHERE pubkey = ?', pk); return { pubkey: pk, name: R.nameOf(pk, p?.name), picture: p?.picture || null }; };
+  async function refreshProfile(pk) {
+    const p = await nostr.profile(pk);
+    // no answer: keep what we had and ask again in an hour, not on every visit
+    if (p) db.run('UPDATE players SET name = ?, picture = ?, profile_at = ? WHERE pubkey = ?', p.name, p.picture, now(), pk);
+    else db.run('UPDATE players SET profile_at = ? WHERE pubkey = ?', now() - PROFILE_MS + 3600e3, pk);
+  }
+
+  const standing = (period, board, pk) => {
+    const s = db.get('SELECT score, at FROM scores WHERE period = ? AND board = ? AND pubkey = ?', period, board, pk);
+    if (!s) return null;
+    const ahead = db.get('SELECT count(*) n FROM scores WHERE period = ? AND board = ? AND (score > ? OR (score = ? AND at < ?))', period, board, s.score, s.score, s.at).n;
+    return { rank: ahead + 1, best: s.score, total: db.get('SELECT count(*) n FROM scores WHERE period = ? AND board = ?', period, board).n };
+  };
+
+  const routes = {
+    'GET /api/health': () => [200, { ok: true }],
+
+    'GET /api/challenge': (req) => (limited('ch:' + ipOf(req), 60) ? [429, { error: 'rate' }] : [200, { challenge: tokens.make('login'), url: origin + '/api/login' }]),
+
+    // { event }: the signed login. It must be for this very site and carry a challenge we gave out minutes ago, never used before.
+    'POST /api/login': async (req, res, b) => {
+      if (limited('login:' + ipOf(req), 60)) return [429, { error: 'rate' }];
+      const e = b.event;
+      const shaped = e && typeof e === 'object' && e.kind === 27235 && HEX64.test(e.pubkey) && typeof e.content === 'string' && Array.isArray(e.tags) && e.tags.length <= 10
+        && e.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === 'string'));
+      if (!shaped) return [400, { error: 'invalid' }];
+      const tag = (n) => { const all = e.tags.filter((t) => t[0] === n); return all.length === 1 ? all[0][1] : null; };
+      if (tag('u') !== origin + '/api/login' || tag('method') !== 'POST') return [403, { error: 'site' }];
+      const tok = tokens.read('login', tag('challenge'), LOGIN_TTL_MS);
+      if (!tok || Math.abs(now() / 1000 - e.created_at) > LOGIN_TTL_MS / 1000) return [403, { error: 'expired' }];
+      let ok = false;
+      try { ok = verifyEvent({ id: e.id, pubkey: e.pubkey, created_at: e.created_at, kind: e.kind, tags: e.tags, content: e.content, sig: e.sig }); } catch { /* malformed */ }
+      if (!ok) return [403, { error: 'signature' }];
+      if (!spend(tok.nonce, LOGIN_TTL_MS)) return [409, { error: 'used' }];
+      const c = crypto.randomBytes(32).toString('hex');
+      db.run('INSERT OR IGNORE INTO players (pubkey) VALUES (?)', e.pubkey);
+      db.run('INSERT INTO sessions (hash, pubkey, expires) VALUES (?, ?, ?)', sha(c), e.pubkey, now() + SESSION_MS);
+      await refreshProfile(e.pubkey);
+      setCookie(res, c, SESSION_MS / 1000);
+      return [200, player(e.pubkey)];
+    },
+
+    'POST /api/logout': (req, res) => {
+      const s = session(req);
+      if (s) db.run('DELETE FROM sessions WHERE hash = ?', s.hash);
+      setCookie(res, '', 0);
+      return [200, { ok: true }];
+    },
+
+    'GET /api/me': async (req, res) => {
+      const s = session(req);
+      if (!s) return [401, { error: 'login' }];
+      if (s.expires - now() < SESSION_MS - 24 * 3600e3) {          // used once a day at least: it lasts
+        db.run('UPDATE sessions SET expires = ? WHERE hash = ?', now() + SESSION_MS, s.hash);
+        setCookie(res, cookieOf(req), SESSION_MS / 1000);
+      }
+      const p = db.get('SELECT profile_at FROM players WHERE pubkey = ?', s.pubkey);
+      if (!p || now() - p.profile_at > PROFILE_MS) await refreshProfile(s.pubkey);
+      return [200, player(s.pubkey)];
+    },
+
+    // a signed token when a run starts: the score is checked against the time gone by. No account needed: you can log in after the run.
+    'GET /api/start': (req) => (limited('start:' + ipOf(req), 600) ? [429, { error: 'rate' }] : [200, { t: tokens.make('run') }]),
+
+    'POST /api/score': (req, res, b) => {
+      const s = session(req);
+      if (!s) return [401, { error: 'login' }];
+      const { animal, score } = b, pk = s.pubkey;
+      if (!R.ANIMALS.includes(animal) || !Number.isInteger(score) || score < 1 || score > R.MAX_SCORE) return [400, { error: 'invalid' }];
+      const tok = tokens.read('run', b.t, R.RUN_TTL_MS);
+      if (!tok) return [403, { error: 'token' }];
+      const seconds = (now() - tok.ts) / 1000;
+      if (score > R.MAX_RATE * seconds + R.SLACK) return [422, { error: 'too_fast' }];
+      if (limited('score:' + pk, 60) || limited('scoreip:' + ipOf(req), 150)) return [429, { error: 'rate' }];
+      const gear = R.GEAR.includes(b.gear) ? b.gear : null, hard = b.hard === true ? 1 : 0;
+      const wk = R.weekInfo(now());
+      const fresh = db.tx(() => {
+        if (!spend(tok.nonce, R.RUN_TTL_MS)) return false;
+        const best = (period, board) => db.run(`INSERT INTO scores (period, board, pubkey, score, animal, gear, hard, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (period, board, pubkey) DO UPDATE SET score = excluded.score, animal = excluded.animal, gear = excluded.gear, hard = excluded.hard, at = excluded.at
+          WHERE excluded.score > scores.score`, period, board, pk, score, animal, gear, hard, now()) === 1;
+        best('all', 'all'); best(wk.id, 'all'); best(wk.id, animal);
+        if (best('all', animal)) nostr.queueScore(pk, { animal, score, hard, seconds: Math.round(seconds) });
+        return true;
+      });
+      if (!fresh) return [409, { error: 'used' }];
+      nostr.flush();
+      return [200, { ok: true, all: standing('all', 'all', pk), animal: standing('all', animal, pk),
+        week: { all: standing(wk.id, 'all', pk), animal: standing(wk.id, animal, pk), endsAt: wk.end } }];
+    },
+
+    'GET /api/ranking': (req, res, b, query) => {
+      if (limited('rank:' + ipOf(req), 900)) return [429, { error: 'rate' }];
+      const board = query.get('board') || 'all', weekly = query.get('period') === 'week';
+      if (!R.validBoard(board)) return [400, { error: 'board' }];
+      const me = session(req)?.pubkey, wk = R.weekInfo(now()), period = weekly ? wk.id : 'all';
+      const sql = 'SELECT s.*, p.name, p.picture FROM scores s LEFT JOIN players p ON p.pubkey = s.pubkey WHERE s.period = ? AND s.board = ?';
+      const row = (x, r) => ({ r, pk: x.pubkey, n: R.nameOf(x.pubkey, x.name), p: x.picture, s: x.score, me: x.pubkey === me, a: x.animal, g: x.gear, h: !!x.hard });
+      const rows = db.all(sql + ' ORDER BY s.score DESC, s.at LIMIT ?', period, board, R.TOP).map((x, i) => row(x, i + 1));
+      const at = me && standing(period, board, me);
+      return [200, { board, period: weekly ? 'week' : 'all', total: db.get('SELECT count(*) n FROM scores WHERE period = ? AND board = ?', period, board).n, rows,
+        me: at ? row(db.get(sql + ' AND s.pubkey = ?', period, board, me), at.rank) : null, endsAt: weekly ? wk.end : null }];
+    },
+
+    // everything about the player who asks: scores, profile, sessions; and the published events, with a deletion request
+    'POST /api/delete': (req, res) => {
+      const s = session(req);
+      if (!s) return [401, { error: 'login' }];
+      const removed = db.tx(() => {
+        nostr.queueDeletion(s.pubkey);
+        const n = db.run('DELETE FROM scores WHERE pubkey = ?', s.pubkey);
+        db.run('DELETE FROM players WHERE pubkey = ?', s.pubkey);
+        db.run('DELETE FROM sessions WHERE pubkey = ?', s.pubkey);
+        return n;
+      });
+      nostr.flush();
+      setCookie(res, '', 0);
+      return [200, { ok: true, removed }];
+    },
+  };
+
+  async function readBody(req) {
+    let raw = '';
+    for await (const c of req) { raw += c; if (raw.length > MAX_BODY) return null; }
+    try { const b = JSON.parse(raw || '{}'); return b && typeof b === 'object' && !Array.isArray(b) ? b : {}; } catch { return {}; }
+  }
+  async function handle(req, res) {
+    const u = new URL(req.url, 'http://x');
+    const send = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
+    try {
+      const route = routes[req.method + ' ' + u.pathname];
+      if (!route) return send(Object.keys(routes).some((k) => k.endsWith(' ' + u.pathname)) ? 405 : 404, { error: 'not_found' });
+      let body = {};
+      if (req.method === 'POST') {
+        // JSON only: another site's form cannot send it, and SameSite keeps the cookie at home anyway
+        if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return send(415, { error: 'json' });
+        body = await readBody(req);
+        if (!body) { res.setHeader('Connection', 'close'); return send(413, { error: 'too_big' }); }
+      }
+      return send(...await route(req, res, body, u.searchParams));
+    } catch (e) { log(`${req.method} ${u.pathname}: ${e.stack || e}`); if (!res.headersSent) send(500, { error: 'server' }); }
+  }
+
+  let timer = null;
+  return {
+    handle, sweep, nostr,
+    start() { sweep(); timer = setInterval(sweep, 600e3); timer.unref(); nostr.start(); },
+    close() { clearInterval(timer); nostr.close(); },
+  };
+}

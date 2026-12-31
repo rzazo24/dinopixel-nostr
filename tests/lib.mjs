@@ -1,14 +1,16 @@
-// Shared helpers for the test suites: tiny test reporter, in-memory Upstash-style Redis,
-// a local server that runs ./api/*.js like Vercel Functions, and a minimal Chrome DevTools client.
-// No npm dependencies: needs Node 22+ (global WebSocket/fetch) and a Chrome/Chromium binary.
+// Shared helpers for the test suites: tiny test reporter, a Nostr relay and a remote signer in memory, the site with
+// its real API (server/), and a minimal Chrome DevTools client. Needs Node 24+, `npm ci` and a Chrome/Chromium binary.
 import http from 'node:http';
 import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { finalizeEvent, generateSecretKey, getPublicKey, nip44, SimplePool } from 'nostr-tools';
+import { openDb } from '../server/db.mjs';
+import { createApp } from '../server/app.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,88 +39,99 @@ export function suite(name) {
   };
 }
 
-/* ---------- in-memory Redis (only the commands the API uses) ---------- */
-export async function startMockRedis(port) {
-  const kv = new Map(), z = new Map(), h = new Map(), log = [];   // log: every command received
-  const zs = (k) => z.get(k) || (z.set(k, new Map()), z.get(k));
-  const hs = (k) => h.get(k) || (h.set(k, new Map()), h.get(k));
-  function run(c) {
-    const [op, ...a] = c; const O = String(op).toUpperCase(); log.push(O);
-    switch (O) {
-      case 'SET': { const nx = a.slice(2).map(String).includes('NX'); if (nx && kv.has(a[0])) return null; kv.set(a[0], String(a[1])); return 'OK'; }
-      case 'GET': return kv.has(a[0]) ? kv.get(a[0]) : null;
-      case 'DEL': return kv.delete(a[0]) ? 1 : 0;
-      case 'INCR': { const v = Number(kv.get(a[0]) || 0) + 1; kv.set(a[0], String(v)); return v; }
-      case 'EXPIRE': return 1;
-      case 'ZADD': {
-        const m = zs(a[0]); let i = 1, gt = false, ch = false;
-        for (; ['GT', 'CH', 'NX', 'XX'].includes(String(a[i])); i++) { if (a[i] === 'GT') gt = true; if (a[i] === 'CH') ch = true; }
-        const sc = Number(a[i]), mem = String(a[i + 1]), cur = m.get(mem);
-        if (cur === undefined) { m.set(mem, sc); return 1; }
-        if (gt && sc <= cur) return 0;
-        m.set(mem, sc); return ch ? 1 : 0;
+/* ---------- a Nostr relay in memory: stores what it gets and answers simple filters ---------- */
+export async function startMockRelay(port) {
+  const events = [], subs = new Map();
+  let refuse = false;
+  const match = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since)
+    && Object.entries(f).every(([k, v]) => k[0] !== '#' || e.tags.some((t) => t[0] === k[1] && v.includes(t[1])));
+  const wss = new WebSocketServer({ port });
+  await new Promise((r) => wss.on('listening', r));
+  wss.on('connection', (ws) => {
+    subs.set(ws, new Map());
+    ws.on('close', () => subs.delete(ws));
+    ws.on('message', (m) => {
+      const [type, id, ...rest] = JSON.parse(m);
+      if (type === 'CLOSE') subs.get(ws)?.delete(id);
+      if (type === 'REQ') {
+        subs.get(ws).set(id, rest);
+        for (const e of events) if (rest.some((f) => match(f, e))) ws.send(JSON.stringify(['EVENT', id, e]));
+        ws.send(JSON.stringify(['EOSE', id]));
       }
-      case 'ZREM': return zs(a[0]).delete(String(a[1])) ? 1 : 0;
-      case 'ZCARD': return zs(a[0]).size;
-      case 'ZSCORE': { const v = zs(a[0]).get(String(a[1])); return v === undefined ? null : String(v); }
-      case 'ZREVRANK': { const arr = [...zs(a[0]).entries()].sort((x, y) => y[1] - x[1]); const i = arr.findIndex((e) => e[0] === String(a[1])); return i < 0 ? null : i; }
-      case 'ZREVRANGE': { const arr = [...zs(a[0]).entries()].sort((x, y) => y[1] - x[1]).slice(Number(a[1]), Number(a[2]) + 1); return arr.flatMap((e) => [e[0], String(e[1])]); }
-      case 'HSET': hs(a[0]).set(String(a[1]), String(a[2])); return 1;
-      case 'HDEL': return hs(a[0]).delete(String(a[1])) ? 1 : 0;
-      case 'HMGET': return a.slice(1).map((f) => hs(a[0]).get(String(f)) ?? null);
-      default: throw new Error('unsupported ' + O);
-    }
-  }
-  const server = http.createServer((req, res) => {
-    if (req.headers.authorization !== 'Bearer test') { res.writeHead(401); return res.end('{"error":"unauthorized"}'); }
-    let b = '';
-    req.on('data', (d) => { b += d; });
-    req.on('end', () => {
-      const body = JSON.parse(b);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      if (req.url === '/pipeline') res.end(JSON.stringify(body.map((c) => { try { return { result: run(c) }; } catch (e) { return { error: e.message }; } })));
-      else { try { res.end(JSON.stringify({ result: run(body) })); } catch (e) { res.end(JSON.stringify({ error: e.message })); } }
+      if (type === 'EVENT') {
+        if (refuse) { ws.send(JSON.stringify(['OK', id.id, false, 'blocked: test'])); return; }
+        events.push(id);
+        ws.send(JSON.stringify(['OK', id.id, true, '']));
+        for (const [w, m2] of subs) for (const [sid, fs] of m2) if (fs.some((f) => match(f, id))) w.send(JSON.stringify(['EVENT', sid, id]));
+      }
     });
   });
-  await new Promise((r) => server.listen(port, r));
-  return { log, close: () => server.close(), reset: () => { kv.clear(); z.clear(); h.clear(); } };
+  return { url: 'ws://localhost:' + port, events, refuse: (v) => { refuse = v; }, close: () => { for (const c of wss.clients) c.terminate(); wss.close(); } };
 }
 
-/* ---------- static site + API functions, like Vercel ---------- */
+/* ---------- a remote signer (NIP-46) that says yes to everything, or refuses with `error` ---------- */
+export function startMockSigner(relayUrl, { error } = {}) {
+  const transport = generateSecretKey(), user = generateSecretKey(), pk = getPublicKey(transport), pool = new SimplePool(), asked = [];
+  const answer = (to, body) => pool.publish([relayUrl], finalizeEvent({ kind: 24133, created_at: Math.floor(Date.now() / 1000), tags: [['p', to]], content: nip44.encrypt(JSON.stringify(body), nip44.getConversationKey(transport, to)) }, transport));
+  const sub = pool.subscribe([relayUrl], { kinds: [24133], '#p': [pk], since: Math.floor(Date.now() / 1000) - 5 }, { onevent(e) {
+    const q = JSON.parse(nip44.decrypt(e.content, nip44.getConversationKey(transport, e.pubkey)));
+    asked.push(q);
+    if (error && q.method === 'sign_event') answer(e.pubkey, { id: q.id, error });
+    else if (q.method === 'connect') answer(e.pubkey, { id: q.id, result: 'ack' });
+    else if (q.method === 'sign_event') answer(e.pubkey, { id: q.id, result: JSON.stringify(finalizeEvent(JSON.parse(q.params[0]), user)) });
+  } });
+  return {
+    asked, user, pubkey: getPublicKey(user), bunker: `bunker://${pk}?relay=${encodeURIComponent(relayUrl)}&secret=abc`,
+    scan(uri) { const u = new URL(uri); return answer(u.hostname || u.pathname.replace(/^\/+/, ''), { id: 'x', result: u.searchParams.get('secret') }); },
+    close() { sub.close(); pool.destroy(); },
+  };
+}
+
+/* ---------- the site as Caddy serves it (static files, same security policy) + the real API with a database in memory ---------- */
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
-export async function startSite(port, redisPort) {
-  process.env.KV_REST_API_URL = 'http://localhost:' + redisPort;
-  process.env.KV_REST_API_TOKEN = 'test';
-  const require = createRequire(import.meta.url);
+const CSP = /Content-Security-Policy "([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, 'deploy/dino.caddy.template'), 'utf8'))[1].replace('connect-src', 'connect-src ws://localhost:*');
+export async function startSite(port, { relays = [], profileRelays = [], now, dbFile = ':memory:' } = {}) {
+  const origin = 'http://localhost:' + port, key = generateSecretKey(), db = openDb(dbFile), users = new Map();
+  const app = createApp({ db, secret: 'test', key, origin, relays, profileRelays, ...(now ? { now } : {}), log: (m) => console.error('  api: ' + m) });
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x');
-    if (u.pathname.startsWith('/api/')) {
-      const name = u.pathname.slice(5), file = path.join(ROOT, 'api', name + '.js');
-      if (name.startsWith('_') || name.includes('/') || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    if (u.pathname.startsWith('/api/')) return app.handle(req, res);
+    if (u.pathname === '/__sign') {                          // what a browser extension does in the UI tests: signs as the test user named in ?u=
       let raw = ''; for await (const c of req) raw += c;
-      req.query = Object.fromEntries(u.searchParams);
-      req.body = raw && /json/.test(req.headers['content-type'] || '') ? JSON.parse(raw) : raw || undefined;
-      res.status = (c) => { res.statusCode = c; return res; };
-      res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
-      try { await require(file)(req, res); } catch (e) { res.statusCode = 500; res.end('{"error":"crash"}'); console.error(e); }
-      return;
+      const name = u.searchParams.get('u');
+      if (!users.has(name)) users.set(name, generateSecretKey());
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(finalizeEvent(JSON.parse(raw), users.get(name))));
     }
     const f = path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname);
     if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Content-Security-Policy': CSP });
     fs.createReadStream(f).pipe(res);
   });
   await new Promise((r) => server.listen(port, r));
-  return { base: 'http://localhost:' + port, close: () => server.close() };
+  return { base: origin, app, db, gamePubkey: getPublicKey(key), close: () => { server.close(); server.closeAllConnections(); app.close(); db.close(); } };
 }
 
-// Runs an API handler in a clean process WITHOUT Redis env vars (the "ranking not configured" case).
-export function runUnconfigured(handlerFile, req = {}) {
-  const code = `const h=require(${JSON.stringify(path.join(ROOT, 'api', handlerFile))});
-    const res={s:0,setHeader(){},status(c){this.s=c;return this},json(o){console.log(JSON.stringify({status:this.s,body:o}))}};
-    Promise.resolve(h(${JSON.stringify({ method: 'GET', query: {}, headers: {}, ...req })},res));`;
-  const r = spawnSync(process.execPath, ['-e', code], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
-  return JSON.parse(r.stdout.trim());
+/* ---------- a player who talks to the API directly ---------- */
+export function apiClient(base, { ip = '1.1.1.1', user = generateSecretKey() } = {}) {
+  let cookie = '';
+  const call = async (method, p, body, headers = {}) => {
+    const r = await fetch(base + p, { method, headers: { 'x-forwarded-for': ip, ...(cookie ? { cookie } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const set = r.headers.get('set-cookie');
+    if (set) cookie = /Max-Age=0/.test(set) ? '' : set.split(';')[0];
+    let data = null; try { data = await r.json(); } catch { /* no body */ }
+    return { status: r.status, body: data, set };
+  };
+  const me = {
+    user, pubkey: getPublicKey(user), get: (p) => call('GET', p), post: (p, b, h) => call('POST', p, b, h), get cookie() { return cookie; }, set cookie(v) { cookie = v; },
+    async signLogin(change = (t) => t) {
+      const { challenge, url } = (await me.get('/api/challenge')).body;
+      return finalizeEvent(change({ kind: 27235, created_at: Math.floor(Date.now() / 1000), content: '', tags: [['u', url], ['method', 'POST'], ['challenge', challenge]] }), user);
+    },
+    async login() { return me.post('/api/login', { event: await me.signLogin() }); },
+    async submit(o) { return me.post('/api/score', { animal: 'dino', score: 30, t: (await me.get('/api/start')).body.t, ...o }); },
+  };
+  return me;
 }
 
 /* ---------- Chrome DevTools client ---------- */

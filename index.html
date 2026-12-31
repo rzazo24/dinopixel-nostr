@@ -3,24 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>DinoPixel</title>
+<title>DinoPixel Nostr</title>
 <meta name="description" content="Corre, salta y esquiva con tu animal pixel favorito.">
 <meta name="theme-color" content="#1d2040">
-<link rel="canonical" href="https://dinopixel-game.vercel.app/">
+<link rel="canonical" href="https://dino.hivescope.xyz/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="DinoPixel">
+<meta property="og:site_name" content="DinoPixel Nostr">
 <meta property="og:locale" content="es_ES">
 <meta property="og:title" content="DinoPixel - corre, salta y esquiva">
-<meta property="og:description" content="Pixel art a color con 13 animales desbloqueables, habilidades propias y ranking global. Gratis, en tu navegador.">
-<meta property="og:url" content="https://dinopixel-game.vercel.app/">
-<meta property="og:image" content="https://dinopixel-game.vercel.app/og-image.png">
+<meta property="og:description" content="Pixel art a color con 13 animales desbloqueables, habilidades propias y ranking global con tu cuenta de Nostr. Gratis, en tu navegador.">
+<meta property="og:url" content="https://dino.hivescope.xyz/">
+<meta property="og:image" content="https://dino.hivescope.xyz/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="DinoPixel: un dinosaurio pixel art esquivando cactus junto a otros animales">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="DinoPixel - corre, salta y esquiva">
 <meta name="twitter:description" content="Pixel art a color con 13 animales desbloqueables, habilidades propias y ranking global.">
-<meta name="twitter:image" content="https://dinopixel-game.vercel.app/og-image.png">
+<meta name="twitter:image" content="https://dino.hivescope.xyz/og-image.png">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -33,7 +33,8 @@
 <main id="menu">
   <div class="corner-left">
     <div class="daily-chip" id="daily-chip" role="button" tabindex="0" title="Reto del día" data-en-title="Daily challenge" data-en="Daily"><i data-icon="target"></i><span>Reto</span></div>
-    <div class="daily-chip cloud-chip" id="cloud-chip" role="button" tabindex="0" title="Guardado en el servidor" data-en-title="Saved on the server" data-en="Save"><i data-icon="cloud"></i><span>Guardado</span></div>
+    <div class="daily-chip acct-chip" id="acct-chip" role="button" tabindex="0" title="Tu cuenta de Nostr" data-en-title="Your Nostr account"><i data-icon="user"></i><span>Entrar</span></div>
+    <div hidden class="daily-chip cloud-chip" id="cloud-chip" role="button" tabindex="0" title="Guardado en el servidor" data-en-title="Saved on the server" data-en="Save"><i data-icon="cloud"></i><span>Guardado</span></div>
   </div>
   <div class="wallet" id="wallet" title="Tus monedas: toca para ir a la tienda" data-en-title="Your coins: tap to open the shop" role="button" tabindex="0"><i data-icon="coin"></i><span id="coins-total">0</span></div>
   <h1>DINO<span>PIXEL</span></h1>
@@ -156,15 +157,44 @@
     <div class="tabs" id="rank-tabs" role="tablist"></div>
     <div class="help-body" id="rank-body" tabindex="0"></div>
     <p class="rank-msg" id="rank-msg" role="status"></p>
-    <div class="nickrow">
-      <input id="nick-input" type="text" maxlength="10" placeholder="Tu apodo" data-en-ph="Your nickname" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Tu apodo" data-en-label="Your nickname">
-      <button id="nick-save" class="small" type="button" data-en="Save">Guardar</button>
-    </div>
     <div class="rank-actions">
+      <button id="rank-login" class="small" type="button" data-en="Log in with Nostr"><i data-icon="user"></i><span>Entrar con Nostr</span></button>
       <button id="rank-del" class="small" type="button" data-en="Delete my data"><i data-icon="trash"></i><span>Borrar mis datos</span></button>
       <button id="rank-close" class="small" type="button" data-en="Close"><i data-icon="close"></i><span>Cerrar</span></button>
     </div>
-    <p class="rank-privacy" data-en="We store your nickname, your best score and a random id. Nothing else.">Se guardan tu apodo, tu mejor puntuación y un id aleatorio. Nada más.</p>
+    <p class="rank-privacy" data-en="Your best score with each animal is published on Nostr, next to your public key.">Tu mejor puntuación con cada animal se publica en Nostr, junto a tu clave pública.</p>
+  </div>
+</div>
+<div id="acct" class="help" hidden role="dialog" aria-modal="true" aria-label="Tu cuenta" data-en-label="Your account">
+  <div class="help-box daily-box">
+    <h2 data-en="YOUR ACCOUNT">TU CUENTA</h2>
+    <div class="help-body" id="acct-body" tabindex="0">
+      <div id="acct-out">
+        <div id="acct-start">
+          <p data-en="Log in with Nostr to enter the ranking. You sign once, and only the login: the game cannot post for you.">Entra con Nostr para salir en el ranking. Solo firmas una vez, y solo la entrada: el juego no puede publicar por ti.</p>
+          <div class="row">
+            <button id="acct-ext" class="small" type="button" hidden data-en="Browser extension"><i data-icon="globe"></i><span>Extensión del navegador</span></button>
+            <button id="acct-link" class="small" type="button" data-en="Signer app"><i data-icon="phone"></i><span>App firmante</span></button>
+          </div>
+          <h3 data-en="Or paste a bunker:// address">O pega una dirección bunker://</h3>
+          <div class="nickrow"><input id="acct-bunker" type="password" placeholder="bunker://..." autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Dirección bunker://" data-en-label="bunker:// address"><button id="acct-go" class="small" type="button" data-en="Log in">Entrar</button></div>
+          <p class="note" data-en="Your best score with each animal is published on Nostr, next to your public key.">Tu mejor puntuación con cada animal se publica en Nostr, junto a tu clave pública.</p>
+        </div>
+        <div id="acct-qr" hidden>
+          <p data-en="Scan it with your signer (Amber, Clave...), or open it on this phone.">Escanéalo con tu firmante (Amber, Clave...) o ábrelo en este móvil.</p>
+          <div id="acct-code" class="qr" role="img" aria-label="Código QR para el firmante" data-en-label="QR code for the signer"></div>
+          <div class="row"><a id="acct-open" class="small" data-en="Open signer">Abrir firmante</a><button id="acct-copy" class="small" type="button" data-en="Copy link">Copiar enlace</button><button id="acct-back" class="small" type="button" data-en="Back">Volver</button></div>
+        </div>
+      </div>
+      <div id="acct-in" hidden>
+        <div id="acct-pic"></div>
+        <p class="acct-name" id="acct-name"></p>
+        <p class="note" data-en="Your best scores enter the ranking by themselves.">Tus mejores puntuaciones entran solas en el ranking.</p>
+        <button id="acct-logout" class="small" type="button" data-en="Log out">Salir</button>
+      </div>
+    </div>
+    <p class="rank-msg" id="acct-msg" role="status"></p>
+    <button id="acct-close" class="small" type="button" data-en="Close"><i data-icon="close"></i><span>Cerrar</span></button>
   </div>
 </div>
 <div id="settings" class="help" hidden role="dialog" aria-modal="true" aria-label="Ajustes" data-en-label="Settings">
@@ -199,8 +229,6 @@
   <button id="update-now" class="small" type="button" data-en="Update">Actualizar</button>
   <button id="update-later" class="small" type="button" aria-label="Más tarde" data-en-label="Later"><i data-icon="close"></i></button>
 </div>
-<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
-<script defer src="/_vercel/insights/script.js"></script>
 <!-- game code, split by topic; order matters (each file uses what the previous ones define) -->
 <script src="js/i18n.js"></script>
 <script src="js/sprites.js"></script>
@@ -226,6 +254,7 @@
 <script src="js/controls.js"></script>
 <script src="js/screens.js"></script>
 <script src="js/ranking.js"></script>
+<script src="js/account.js"></script>
 <script src="js/daily.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/menu.js"></script>

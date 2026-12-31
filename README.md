@@ -1,12 +1,15 @@
-# DinoPixel
+# DinoPixel Nostr
 
 *Español · [English](README.en.md)*
 
-**[Juega ahora: dinopixel-game.vercel.app](https://dinopixel-game.vercel.app/)**
+**[Juega ahora: dino.hivescope.xyz](https://dino.hivescope.xyz/)**
+
+Versión de [DinoPixel](https://github.com/rzazo24/dinopixel-game) para Nostr: entras con tu cuenta (extensión **NIP-07** o
+firmante **NIP-46**), el ranking lleva tu nombre y tu foto, y tus récords se publican en Nostr. Sin cuenta se juega igual.
 
 Un juego de correr y saltar al estilo del dinosaurio de Chrome, en pixel art a color, con **13 animales
 desbloqueables**, cada uno con su propia habilidad. Se juega en el navegador y se puede instalar como **PWA**
-(funciona sin conexión). Sin dependencias ni paso de compilación: HTML, CSS y JavaScript puros.
+(funciona sin conexión). El juego no tiene dependencias ni paso de compilación: HTML, CSS y JavaScript puros.
 
 | Menú | Partida |
 |---|---|
@@ -289,70 +292,59 @@ partida, una sola vez. Se pueden quitar; al volver a activarlos, el tutorial emp
 - **Ranking**: botón *Ranking* del menú y de la pausa (ver más abajo), con opción de borrar tus datos.
 - **Ayuda**: botón *Ayuda* del menú y de la pausa (o la tecla `H`), con controles, animales y consejos.
 
-## Guardado en el servidor
+## Tu cuenta de Nostr
 
-Botón **Guardado** (nube) en el menú. Al activarlo, el servidor da un **código de recuperación** (`XXXXX-XXXXX`):
-con él recuperas tu partida en otro móvil o después de borrar los datos del navegador. Sin cuentas ni contraseñas.
+Botón **Entrar** del menú. Tres formas, y en ninguna ve el juego tu clave secreta:
 
-- **Qué se guarda:** récords, monedas, compras, colores, logros, estadísticas, la racha del reto diario, el apodo y
-  tu identidad en el ranking. No se guardan los ajustes del dispositivo (velocidad, volumen, música, efectos, vibración, idioma).
-- **Cuándo:** solo, al terminar cada partida, al comprar en la tienda, al cambiar de apodo y al cerrar la app; y con
-  *Guardar ahora*.
-- **Recuperar** sustituye el progreso del dispositivo (con doble confirmación). Si juegas en dos móviles a la vez con
-  el mismo código, vale la última partida guardada.
-- **Privacidad y seguridad:** el servidor no guarda el código, solo una huella (hash) de él; la carga está limitada a 20
-  intentos por hora e IP para que los códigos no se puedan adivinar; *Borrar copia del servidor* la elimina, y si no
-  se usa caduca a los ~13 meses.
+- **Extensión del navegador** (NIP-07), si hay una.
+- **App firmante** (NIP-46): un QR `nostrconnect://` para Amber, Clave y similares, o un enlace para abrirla en el mismo móvil.
+- **Dirección `bunker://`** (NIP-46), pegada a mano. No se guarda.
 
-Endpoints: `POST /api/save` (`{ data }` crea, `{ code, data }` actualiza, `{ code, delete: true }` borra) y
-`POST /api/load` (`{ code }`).
+Se firma **una sola vez**: un evento `kind 27235` (NIP-98) que solo vale para este sitio, durante 10 minutos y una vez. A cambio
+el servidor da una cookie de sesión (`HttpOnly`, `SameSite=Strict`; 180 días desde el último uso), así que el firmante no hace
+falta mientras juegas. El juego no puede publicar nada en tu nombre. Con
+[HiveScope Bunker](https://github.com/rzazo24/hivescope-bunker) basta una conexión que solo firme esta entrada:
+
+```bash
+./hivescope-bunker add dino panel --url https://dino.hivescope.xyz/
+```
+
+La criptografía ([signer/](signer/), empaquetada en `js/vendor/signer.js` con `npm run signer`) solo se descarga al abrir esa pantalla.
 
 ## Ranking global
 
-Ranking online con **apodo**, en dos periodos: **Semana** (se reinicia sola cada lunes a las 00:00 UTC, con cuenta atrás) e **Histórico**. Cada uno tiene tablero global y uno por animal (top 20 y tu posición), y cada fila muestra el icono del animal con el que se logró la puntuación. Se abre desde el botón
-*Ranking* del menú o de la pausa; al morir, el juego muestra tu puesto.
+Dos periodos: **Semana** (se reinicia cada lunes a las 00:00 UTC) e **Histórico**, cada uno con tablero global y uno por
+animal (los 20 primeros y tu posición). El nombre y la foto salen de tu perfil de Nostr; la foto pasa por nuestro servidor,
+así que quien la aloja no ve a los jugadores.
 
-- **Cómo funciona:** funciones de Vercel en [api/](api/) (sin dependencias) guardan las puntuaciones en
-  [Upstash Redis](https://upstash.com/) usando su API REST. Solo se guarda tu apodo (siempre en mayúsculas), un id aleatorio y tu mejor
-  puntuación (la IP se usa un momento para limitar envíos y no se almacena).
-- **Sin conexión:** la puntuación se guarda y se envía cuando vuelva la red. Si el ranking no está configurado,
-  el juego funciona igual y la pantalla de ranking avisa de que no está disponible.
-- **Trampas:** no hay protección perfecta en un juego de navegador. El servidor firma cada partida al empezar,
-  comprueba que el tiempo transcurrido cuadre con la puntuación, acepta cada partida una sola vez, limita los
-  envíos por jugador e IP y filtra apodos. Frena las trampas casuales, no a alguien decidido.
+- **En Nostr:** tu mejor puntuación con cada animal se publica como evento `kind 30762`, el
+  [borrador de puntuaciones de Gamestr](https://github.com/teamgamestr/gamestr/blob/master/NIP.md), firmado por la **clave del
+  juego** y con tu clave pública en `p`. Si lo firmase cada jugador, cualquiera podría publicar la puntuación que quisiera.
+- **Trampas:** no hay protección perfecta en un juego de navegador. El servidor firma cada partida al empezar, comprueba que el
+  tiempo cuadre con la puntuación, acepta cada partida una sola vez y limita los envíos. Frena las trampas casuales, no a
+  alguien decidido.
+- **Sin conexión:** la puntuación se guarda y se envía cuando vuelva la red.
+- **Privacidad:** se guardan tu clave pública, el nombre y la foto de tu perfil y tus mejores puntuaciones. La IP se usa un
+  momento, en memoria, para limitar envíos. *Borrar mis datos* lo elimina todo del servidor y pide a los relés que borren los
+  eventos (NIP-09); los relés suelen hacer caso, pero no se les puede obligar.
 
-**Activarlo en Vercel** (una sola vez):
-
-1. En el proyecto de Vercel: *Storage → Create Database → Upstash (Redis)*. El plan **Free** basta de sobra.
-2. Conéctalo al proyecto. Vercel crea las variables `KV_REST_API_URL` y `KV_REST_API_TOKEN`
-   (también valen `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN`).
-3. Vuelve a desplegar. Opcional: define `SCORE_SECRET` para firmar las partidas con tu propia clave.
-
-Endpoints: `GET /api/start`, `POST /api/score`, `GET /api/ranking?board=all|dino|cat|dog|bunny|chick|peng`,
-`POST /api/name`, `POST /api/delete`. `ranking` acepta `period=week|all`.
-
-Upstash archiva las bases gratuitas que pasan un tiempo sin uso: un *cron* diario de Vercel ([vercel.json](vercel.json))
-llama a `GET /api/ping`, que deja anotada la hora para mantenerla activa. Al abrir
-`/api/ping`, `lastCron` dice cuándo se ejecutó por última vez (`null` = nunca).
-
-**Privacidad:** solo se guardan tu apodo (en mayúsculas), tu mejor puntuación y un id aleatorio generado en tu
-dispositivo. El botón *Borrar mis datos* de la pantalla de ranking (con doble confirmación) elimina tu apodo y tus
-puntuaciones de todos los tableros y genera un id nuevo. La consulta del ranking está limitada por IP para acotar el
-gasto.
+El servidor está en [server/](server/): Node 24, SQLite y `nostr-tools`. Endpoints: `GET /api/challenge`, `POST /api/login`,
+`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` y
+`POST /api/delete`.
 
 ## Tests
 
-Sin dependencias: Node 22+ y Chrome/Chromium.
+Node 24+, Chrome/Chromium y `npm ci`.
 
 ```bash
-node tests/run.mjs        # sintaxis + tests de la API + tests del juego en Chrome (~1 min)
-node tests/api.test.mjs   # solo la API (validaciones, anti-trampas, ranking semanal, borrado, límites)
-node tests/ui.test.mjs    # solo el juego (menú, partida, habilidades, logros, ranking, PWA)
+npm test                  # sintaxis + API + juego en Chrome (unos 10 min)
+npm run test:server       # solo la API (unos segundos)
+node tests/ui.test.mjs    # solo el juego
 ```
 
-Los tests arrancan un Redis simulado y un servidor local que ejecuta `api/*.js` como Vercel, y manejan Chrome por
-DevTools. El juego expone `window.__dp` solo si la URL lleva `?test=1`. Si Chrome no está en el `PATH`, define
-`CHROME_BIN`. GitHub Actions ([.github/workflows/test.yml](.github/workflows/test.yml)) los ejecuta en cada subida.
+Los tests arrancan un relé y un firmante de mentira, el servidor real con la base de datos en memoria, y manejan Chrome por
+DevTools con la misma política de seguridad (CSP) que en producción. El juego expone `window.__dp` solo si la URL lleva
+`?test=1`. Si Chrome no está en el `PATH`, define `CHROME_BIN`.
 
 ## Compartir
 
@@ -360,26 +352,29 @@ Al morir aparece el botón **Retar a un amigo** (en modo Zen, **Compartir**, sin
 portapapeles en escritorio). El enlace al juego muestra una vista previa con imagen en WhatsApp, Telegram y redes
 (`og-image.png`, generada a partir del propio juego).
 
-El duelo va entero en el enlace, sin guardar nada en el servidor: `/?duel=<semilla>.<puntos>.<animal>.<n|h>.<apodo>`
-(`h` = modo difícil; el apodo es opcional). Cada obstáculo se sortea solo con la semilla y su número de orden, así que el
+El duelo va entero en el enlace, sin guardar nada en el servidor: `/?duel=<semilla>.<puntos>.<animal>.<n|h>.<nombre>`
+(`h` = modo difícil; el nombre es opcional). Cada obstáculo se sortea solo con la semilla y su número de orden, así que el
 recorrido coincide aunque las puntuaciones se separen; lo que depende de los puntos (zona, pájaros, jefes) puede variar.
 
 ## Ejecutarlo en local
 
 ```bash
-python3 -m http.server 8080
-# abre http://localhost:8080
+npm ci
+npm run dev     # abre http://localhost:8080
 ```
 
-Hace falta servirlo por `http://localhost` (o HTTPS): el service worker no funciona abriendo el archivo con `file://`.
-Con este servidor el ranking aparece como no disponible; para probarlo en local hace falta `vercel dev` con las
-variables de Upstash.
+Incluye el ranking, con la base de datos en memoria y sin relés: no se publica nada.
 
-## Desplegar en Vercel
+## Desplegar
 
-Es un sitio estático: en Vercel elige el preset **Other**, sin *Build Command* ni *Output Directory*.
-[vercel.json](vercel.json) ya fija las cabeceras de caché de `sw.js` y del manifest.
-El proyecto incluye **Vercel Analytics**; actívalo en la pestaña *Analytics* del proyecto.
+```bash
+./scripts/deploy.sh ~/proyectos/nostr-relay-khatru dino.hivescope.xyz
+```
+
+Construye el contenedor de la API ([deploy/compose.yml](deploy/compose.yml)), sin puertos publicados, copia el sitio y añade su
+bloque al Caddy del relé, que valida antes de recargar. La primera vez crea la clave del juego en `~/.config/dinopixel/key`
+(solo enseña la pública); los datos van en `~/.local/share/dinopixel`. **Haz copia de las dos cosas**: sin la clave no se
+pueden actualizar ni borrar los récords ya publicados.
 
 ## PWA: publicar una versión nueva
 
@@ -387,7 +382,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-v115';   // -> 'dinopixel-v116', ...
+const CACHE = 'dinopixel-nostr-v1';   // -> 'dinopixel-nostr-v2', ...
 ```
 
 Notas de instalación:
@@ -427,11 +422,15 @@ js/             el juego, dividido por temas y cargado en este orden:
   controls.js     iconos, volumen, velocidad, bucle, pausa y entrada
   screens.js      ayuda, compartir y logros
   ranking.js      ranking online
+  account.js      cuenta de Nostr: entrar y salir
   daily.js        reto del día
-  cloud.js        guardado en el servidor (código de recuperación)
+  cloud.js        guardado en el servidor (oculto hasta que vaya por cuenta)
+  vendor/signer.js  NIP-07 y NIP-46, generado desde signer/
   menu.js         menú, ajustes, instalación, PWA y gancho de tests
 sw.js           service worker (caché, aviso de nueva versión)
-api/            funciones del ranking (Vercel Functions + Upstash Redis)
+server/         la API: cuentas, ranking y publicación en Nostr
+signer/         fuente de js/vendor/signer.js
+deploy/         contenedor y bloque de Caddy
 tests/          tests automáticos (API y navegador)
 manifest.json   datos de la PWA
 icons/          iconos de la app

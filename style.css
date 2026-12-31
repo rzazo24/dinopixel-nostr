@@ -397,7 +397,7 @@ i[data-icon] { display: inline-flex; vertical-align: middle; --c: 2px; }
 .tabs .tab { padding: 8px 10px; }
 .rank-msg { margin: 0; min-height: 1.6em; font-size: 8px; line-height: 1.6; color: var(--accent); text-align: center; }
 .nickrow { display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; }
-#nick-input {
+#acct-bunker {
   font-family: var(--pixel);
   font-size: 10px;
   width: 190px;
@@ -411,8 +411,8 @@ i[data-icon] { display: inline-flex; vertical-align: middle; --c: 2px; }
   user-select: text;
   outline: 0;
 }
-#nick-input:focus { box-shadow: 0 -4px 0 0 var(--accent), -4px 0 0 0 var(--accent), 4px 0 0 0 var(--accent), 0 4px 0 0 var(--accent); }
-#nick-input::placeholder { color: rgba(244, 241, 222, .4); }
+#acct-bunker:focus { box-shadow: 0 -4px 0 0 var(--accent), -4px 0 0 0 var(--accent), 4px 0 0 0 var(--accent), 0 4px 0 0 var(--accent); }
+#acct-bunker::placeholder { color: rgba(244, 241, 222, .4); }
 .lb { width: 100%; border-collapse: collapse; }
 .lb td { padding: 5px 8px; }
 .lb td:first-child { width: 56px; color: var(--accent); }
@@ -425,11 +425,11 @@ i[data-icon] { display: inline-flex; vertical-align: middle; --c: 2px; }
 .lb .sep { text-align: center; opacity: .6; }
 @media (max-height: 500px) {
   .rank-msg { min-height: 0; }
-  #nick-input { width: 150px; padding: 7px 8px; }
+  #acct-bunker { width: 150px; padding: 7px 8px; }
   .lb td { padding: 3px 8px; }
 }
 
-#nick-input, .lb td { text-transform: uppercase; }
+.lb td { text-transform: uppercase; }
 
 /* ---------- share button, ranking footer ---------- */
 #share-btn {
@@ -639,3 +639,31 @@ i[data-icon] { display: inline-flex; vertical-align: middle; --c: 2px; }
 @keyframes snowfall { to { transform: translate(-30px, 105vh); } }
 main { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .spooky canvas, .xmas .flake { animation: none; } .xmas .flake { display: none; } }
+
+/* ---------- account ---------- */
+.acct-chip { color: #b8c4ff; max-width: 210px; }
+.acct-chip.on { color: #7fd0ff; }
+.acct-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; margin: -.2em 0; }
+#acct-body { text-align: center; font-size: 9px; line-height: 2; }
+#acct-body p { margin: 0 0 8px; }
+#acct-body h3 { margin: 16px 0 8px; }
+#acct-body .row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin: 6px 0 10px; }
+#acct-body .nickrow { margin-bottom: 16px; }
+#acct-body button:disabled { opacity: .5; }
+#acct-body a.small { text-decoration: none; }
+#acct-body .acct-name { font-size: 12px; color: var(--accent); overflow-wrap: anywhere; }
+#acct-msg a { color: inherit; }
+.qr { width: min(230px, 46vh); margin: 0 auto 12px; background: #fff; }
+.qr svg { display: block; width: 100%; height: auto; fill: #000; shape-rendering: crispEdges; }
+.avatar { display: inline-block; object-fit: cover; }
+.lb td.who { text-transform: none; overflow-wrap: anywhere; }
+.lb td.who .avatar { vertical-align: middle; margin-right: 8px; }
+@media (max-height: 500px) { #acct-body h3 { margin: 8px 0 6px; } #acct-body .nickrow { margin-bottom: 8px; } }
+@media (max-width: 620px), (max-height: 500px) { .acct-chip { max-width: 130px; } }
+@media (max-height: 500px) and (orientation: landscape) {   /* the QR and, beside it, its buttons: on the phone itself "open signer" is the useful one */
+  #acct-qr:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 30px; }
+  #acct-qr p { flex: 0 0 100%; }
+  #acct-qr .qr { margin: 0; }
+  #acct-body #acct-qr .row { flex-direction: column; align-items: stretch; margin: 0; }
+  #acct-qr .row .small { justify-content: center; }
+}
