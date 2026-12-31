@@ -1,14 +1,15 @@
-// DinoPixel - guardado en el servidor: copia del progreso ligada a un código de recuperación (sin cuentas).
+// DinoPixel - guardado en la cuenta: el progreso viaja con la cuenta de Nostr y se recupera al entrar en otro dispositivo.
 // Classic script: shares the page's global scope with the other js/ files, loaded in order by index.html.
 'use strict';
 
-/* ---------- cloud save ---------- */
-// What travels: every dp-* key (records, coins, purchases, skins, achievements, stats, daily streak, nickname, ranking id)
-// except device settings and transient data.
-const CLOUD_SKIP = new Set(['dp-lang', 'dp-queue', 'dp-acct', 'dp-cloud', 'dp-cloud-at', 'dp-pace', 'dp-vol', 'dp-music', 'dp-muted', 'dp-vibe', 'dp-mode', 'dp-tips']);
-let cloudCode = store.get('dp-cloud', '');
-let cloudTimer = null, pendingRestore = null, restoreTimer = null, cloudDelTimer = null;
-const cloudEl = $('cloud'), cloudMsg = $('cloud-msg');
+/* ---------- save in the account ---------- */
+// What travels: every dp-* key (records, coins, purchases, looks, achievements, stats, daily streak) except device settings and transient data.
+// Every copy has a random name (rev). The server takes a new one only if it follows from a copy this device knew: two phones cannot run over each
+// other without anyone noticing. If both have progress of their own, the player chooses which one stays; nothing is chosen for them.
+const CLOUD_SKIP = new Set(['dp-lang', 'dp-queue', 'dp-acct', 'dp-cloud', 'dp-cloud-rev', 'dp-cloud-tries', 'dp-cloud-at', 'dp-cloud-dirty', 'dp-pace', 'dp-vol', 'dp-music', 'dp-muted', 'dp-vibe', 'dp-mode', 'dp-tips']);
+const CLOUD_TRIES = 20;
+// dp-cloud: whose progress this device holds; -rev: last copy confirmed; -tries: sent, maybe without hearing back; -dirty: played or bought since then
+let cloudReady = false, cloudRemote = null, cloudTimer = null, cloudChain = Promise.resolve(), cloudSent = '', cloudPlays = 0;
 
 function snapshot() {
   saveStats();
@@ -21,24 +22,94 @@ function snapshot() {
   } catch { /* storage unavailable */ }
   return { v: 1, keys };
 }
-async function cloudSave() {
-  if (!cloudCode || !persist.on) return null;
-  const r = await api('/api/save', { code: cloudCode, data: snapshot() });
-  if (r.ok) { store.set('dp-cloud-at', String(r.data.savedAt)); refreshCloud(); }
-  return r;
+const cloudTries = () => { try { const t = JSON.parse(store.get('dp-cloud-tries', '[]')); return Array.isArray(t) ? t : []; } catch { return []; } };
+const cloudBases = () => [store.get('dp-cloud-rev', ''), ...cloudTries()].filter(Boolean);
+const cloudDirty = () => store.get('dp-cloud-dirty', '') === '1';
+const hasProgress = () => stats.runs > 0 || best > 0 || stats.coins > 0;
+function cloudIs(pk, rev, at) {                          // this device and the account hold the same copy
+  store.set('dp-cloud', pk); store.set('dp-cloud-rev', rev); store.set('dp-cloud-tries', '[]');
+  store.set('dp-cloud-at', at ? String(at) : '');
 }
-function cloudSaveSoon() {                              // after a run, a purchase...: batch changes, save 2 s later
-  if (!cloudCode) return;
-  clearTimeout(cloudTimer);
-  cloudTimer = setTimeout(cloudSave, 2000);
-}
-document.addEventListener('visibilitychange', () => {   // leaving the app: last chance to save (keepalive survives the page closing)
-  if (!document.hidden || !cloudCode || !persist.on) return;
-  try {
-    fetch('/api/save', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: cloudCode, data: snapshot() }) });
-  } catch { /* offline */ }
-});
+const cloudCan = () => !!account && cloudReady && !cloudRemote && persist.on && store.get('dp-cloud', '') === account.pubkey;
+const cloudJob = (fn) => (cloudChain = cloudChain.then(fn).catch(() => { /* next time */ }));   // one at a time
 
+function cloudPack(data) {                               // written down BEFORE sending: the answer may never arrive
+  const bases = cloudBases(), rev = newRev();
+  store.set('dp-cloud-tries', JSON.stringify([...cloudTries(), rev].slice(-CLOUD_TRIES)));
+  return { data, rev, bases };
+}
+function newRev() { return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join(''); }
+async function cloudPush(force) {                        // true: saved
+  if (navigator.onLine === false) return false;
+  const pk = account.pubkey, plays = cloudPlays, data = snapshot(), text = JSON.stringify(data);
+  const r = await api('/api/save', { ...cloudPack(data), ...(force ? { force: true } : {}) });
+  if (!account || account.pubkey !== pk) return false;
+  if (r.ok) {
+    cloudIs(pk, r.data.rev, r.data.savedAt); cloudSent = text;
+    if (plays === cloudPlays) store.set('dp-cloud-dirty', '');
+  } else if (r.status === 409) cloudMeet(r.data, pk);
+  else if (r.status === 401) sessionLost();
+  showSaved();
+  return r.ok;
+}
+// the account has `remote` ({ rev, data, savedAt }; rev null: nothing). What to do with it and with what is here?
+function cloudMeet(remote, pk) {
+  const owner = store.get('dp-cloud', ''), mine = !owner || owner === pk;
+  if (remote.rev && owner === pk && cloudBases().includes(remote.rev)) {            // it is a copy of ours
+    if (remote.rev !== store.get('dp-cloud-rev', '')) cloudIs(pk, remote.rev, remote.savedAt);
+    return 'same';
+  }
+  if (!remote.rev && (mine || !hasProgress())) { cloudIs(pk, '', 0); return 'new'; }
+  if (remote.rev && (!hasProgress() || (owner === pk && !cloudDirty()))) { cloudRemote = remote; if (!inGame) cloudTake(); return 'take'; }
+  cloudRemote = remote;
+  if (!inGame) cloudAsk();
+  return 'ask';
+}
+const cloudCheck = () => cloudJob(async () => {
+  if (!account || inGame || !persist.on) return;
+  if (cloudRemote) { if (acctEl.hidden) cloudAsk(); return; }
+  const pk = account.pubkey, r = await api('/api/save?have=' + store.get('dp-cloud-rev', ''));
+  if (!account || account.pubkey !== pk) return;
+  if (r.status === 401) { sessionLost(); return; }
+  if (!r.ok) { showSaved(); return; }
+  cloudReady = true;
+  const how = cloudMeet(r.data, pk);
+  if ((how === 'same' && cloudDirty()) || (how === 'new' && hasProgress())) await cloudPush();
+  showSaved();
+});
+function cloudSaveSoon() {                               // after a run, a purchase...: batch changes, save 2 s later
+  if (!persist.on) return;                               // (a zen run changes nothing)
+  cloudPlays++; store.set('dp-cloud-dirty', '1');
+  showSaved();
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => cloudJob(async () => { if (cloudCan()) await cloudPush(); }), 2000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { cloudCheck(); return; }        // back: maybe you played on another device meanwhile
+  if (!cloudCan()) return;                               // leaving: last chance to save (keepalive survives the page closing)
+  const data = snapshot(), text = JSON.stringify(data);
+  if (text === cloudSent && !cloudDirty()) return;
+  try { fetch('/api/save', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cloudPack(data)) }).catch(() => { /* offline */ }); } catch { /* too big */ }
+});
+window.addEventListener('online', cloudCheck);
+$('home').addEventListener('click', cloudCheck);         // (after exitGame, registered before)
+
+/* ---------- putting a copy on this device ---------- */
+function cloudTake() {
+  const pk = account.pubkey, { rev, data, savedAt } = cloudRemote;
+  cloudRemote = null;
+  persist.on = false;                                    // nothing may write the old in-memory state from now on
+  try {
+    const old = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('dp-') && !CLOUD_SKIP.has(k)) old.push(k); }
+    old.forEach((k) => localStorage.removeItem(k));
+    Object.entries((data && data.keys) || {}).forEach(([k, v]) => { if (k.startsWith('dp-') && !CLOUD_SKIP.has(k) && typeof v === 'string') localStorage.setItem(k, v); });
+  } catch { /* storage unavailable */ }
+  cloudIs(pk, rev || '', savedAt || 0); store.set('dp-cloud-dirty', '');
+  if (store.get('dp-cloud', '') !== pk || store.get('dp-cloud-rev', '') !== (rev || '')) { acctMsg.textContent = L('Este navegador no deja guardar la partida.', 'This browser does not let the game save.'); return; }   // (reloading would start all over)
+  acctMsg.textContent = L('Recuperando tu partida...', 'Restoring your progress...');
+  setTimeout(() => location.reload(), acctEl.hidden ? 0 : 900);
+}
 function ago(ts) {
   const m = Math.floor((Date.now() - ts) / 60000);
   if (m < 1) return L('hace un momento', 'just now');
@@ -46,74 +117,35 @@ function ago(ts) {
   const t = m < 60 ? m + ' min' : h < 24 ? h + ' h' : Math.floor(h / 24) + L(' días', ' days');
   return L('hace ' + t, t + ' ago');
 }
-function refreshCloud() {
-  const on = !!cloudCode;
-  $('cloud-chip').classList.toggle('on', on);
-  $('cloud-off').hidden = on;
-  $('cloud-active').hidden = !on;
-  $('cloud-danger').hidden = !on;
-  if (on) {
-    $('cloud-code').textContent = cloudCode;
-    const at = Number(store.get('dp-cloud-at', '0'));
-    $('cloud-when').textContent = at ? L('Último guardado: ', 'Last saved: ') + ago(at) : L('Aún sin guardar', 'Not saved yet');
+const cloudSum = (record, coins, runs) => L('Récord ', 'Best ') + num(record) + ' - ' + num(coins) + L(' monedas - ', ' coins - ') + num(runs) + L(' partidas', ' runs');
+function cloudSumOf(data) {
+  let s = {}; try { s = JSON.parse(data.keys['dp-stats']) || {}; } catch { /* none */ }
+  const n = (v) => Number(v) || 0;
+  return cloudSum(n(data.keys['dp-best']), n(s.coins) + n(s.bonus) - n(s.spent), n(s.runs));
+}
+function cloudAsk() { if (acctEl.hidden) openAcct(); else showSaved(); }   // (already open: what it says stays)
+function showSaved() {                                   // the account dialog: how the save is going, or the question
+  const ask = !!account && !!cloudRemote, at = Number(store.get('dp-cloud-at', '0'));
+  $('acct-choice').hidden = !ask; $('acct-ok').hidden = ask;
+  $('acct-chip').classList.toggle('ask', ask);
+  if (ask) {
+    $('save-there-sum').textContent = cloudRemote.rev ? cloudSumOf(cloudRemote.data) + ' (' + ago(cloudRemote.savedAt) + ')' : L('Vacía: empezar de cero', 'Empty: start from scratch');
+    $('save-here-sum').textContent = cloudSum(best, balance(), stats.runs);
+  } else if (account) {
+    $('acct-saved').textContent = store.get('dp-cloud', '') !== account.pubkey || !at ? L('Tu partida se guardará en la cuenta.', 'Your progress will be saved in the account.')
+      : cloudDirty() ? L('Partida pendiente de guardar.', 'Progress waiting to be saved.') : L('Partida guardada ', 'Progress saved ') + ago(at) + '.';
   }
 }
-const failMsg = (r) => (r.status === 0 ? L('Sin conexión. Inténtalo más tarde.', 'No connection. Try again later.') : r.status === 503 || r.status === 404 && !r.data.error
-  ? L('El guardado aún no está disponible.', 'Cloud save is not available yet.') : r.status === 429 ? L('Demasiados intentos. Espera un rato.', 'Too many tries. Wait a while.') : L('No se pudo completar.', 'It could not be done.'));
-
-async function cloudActivate() {
-  cloudMsg.textContent = L('Activando...', 'Turning on...');
-  const r = await api('/api/save', { data: snapshot() });
-  if (!r.ok) { cloudMsg.textContent = failMsg(r); return; }
-  cloudCode = r.data.code;
-  store.set('dp-cloud', cloudCode); store.set('dp-cloud-at', String(r.data.savedAt));
-  refreshCloud();
-  cloudMsg.textContent = L('¡Listo! Anota tu código: lo necesitarás para recuperar tu partida.', 'Done! Write down your code: you will need it to restore your progress.');
-}
-function resetRestore() { clearTimeout(restoreTimer); pendingRestore = null; $('cloud-restore').textContent = L('Recuperar', 'Restore'); }
-async function cloudRestore() {
-  if (pendingRestore) {                                 // second click: replace this device's progress and reload
-    const { code, data } = pendingRestore;
-    persist.on = false;                                 // nothing may write the old in-memory state from now on
-    try {
-      const old = [];
-      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('dp-') && !CLOUD_SKIP.has(k)) old.push(k); }
-      old.forEach((k) => localStorage.removeItem(k));
-      Object.entries(data.keys || {}).forEach(([k, v]) => { if (k.startsWith('dp-') && !CLOUD_SKIP.has(k) && typeof v === 'string') localStorage.setItem(k, v); });
-      localStorage.setItem('dp-cloud', code); localStorage.setItem('dp-cloud-at', String(Date.now()));
-    } catch { /* storage unavailable */ }
-    location.reload();
-    return;
-  }
-  const code = $('cloud-input').value;
-  if (!code.trim()) { cloudMsg.textContent = L('Escribe tu código (XXXXX-XXXXX).', 'Type your code (XXXXX-XXXXX).'); return; }
-  cloudMsg.textContent = L('Buscando...', 'Looking...');
-  const r = await api('/api/load', { code });
-  if (!r.ok) { cloudMsg.textContent = r.status === 404 && r.data.error === 'not_found' ? L('No hay ninguna partida con ese código.', 'There is no save with that code.') : r.status === 400 ? L('Ese código no es válido.', 'That code is not valid.') : failMsg(r); return; }
-  pendingRestore = { code: r.data.code, data: r.data.data };
-  $('cloud-restore').textContent = L('¿Reemplazar? Pulsa otra vez', 'Replace? Tap again');
-  cloudMsg.textContent = L('Partida encontrada (guardada ' + ago(r.data.savedAt) + '). Sustituirá el progreso de este dispositivo.', 'Save found (saved ' + ago(r.data.savedAt) + '). It will replace the progress on this device.');
-  restoreTimer = setTimeout(resetRestore, 6000);
-}
-async function cloudDelete() {
-  if (!cloudDelTimer) { $('cloud-del').querySelector('span').textContent = L('¿Seguro? Pulsa otra vez', 'Sure? Tap again'); $('cloud-del').classList.add('confirm'); cloudDelTimer = setTimeout(resetCloudDel, 4000); return; }
-  resetCloudDel();
-  const r = await api('/api/save', { code: cloudCode, delete: true });
-  if (!r.ok) { cloudMsg.textContent = failMsg(r); return; }
-  cloudCode = ''; store.set('dp-cloud', ''); store.set('dp-cloud-at', '');
-  refreshCloud();
-  cloudMsg.textContent = L('Copia borrada del servidor. Tu progreso sigue en este dispositivo.', 'Server copy deleted. Your progress stays on this device.');
-}
-function resetCloudDel() { clearTimeout(cloudDelTimer); cloudDelTimer = null; $('cloud-del').classList.remove('confirm'); $('cloud-del').querySelector('span').textContent = L('Borrar copia del servidor', 'Delete server copy'); }
-function openCloud() { cloudMsg.textContent = ''; resetRestore(); resetCloudDel(); refreshCloud(); cloudEl.hidden = false; $('cloud-close').focus(); }
-function closeCloud() { cloudEl.hidden = true; resetRestore(); $('cloud-chip').focus(); }
-$('cloud-chip').addEventListener('click', openCloud);
-$('cloud-chip').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCloud(); } });
-$('cloud-close').addEventListener('click', closeCloud);
-$('cloud-on').addEventListener('click', cloudActivate);
-$('cloud-now').addEventListener('click', async () => { cloudMsg.textContent = L('Guardando...', 'Saving...'); const r = await cloudSave(); cloudMsg.textContent = r && r.ok ? L('Guardado.', 'Saved.') : failMsg(r || { status: 0, data: {} }); });
-$('cloud-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(cloudCode); cloudMsg.textContent = L('Código copiado.', 'Code copied.'); } catch { cloudMsg.textContent = L('Cópialo a mano: ', 'Copy it by hand: ') + cloudCode; } });
-$('cloud-restore').addEventListener('click', cloudRestore);
-$('cloud-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); cloudRestore(); } });
-$('cloud-del').addEventListener('click', cloudDelete);
-refreshCloud();
+$('save-there').addEventListener('click', () => { if (cloudRemote) cloudTake(); });
+$('save-here').addEventListener('click', () => cloudJob(async () => {
+  if (!cloudRemote || !account) return;
+  const was = cloudRemote, pk = account.pubkey, owner = store.get('dp-cloud', '');
+  acctMsg.textContent = L('Guardando...', 'Saving...');
+  cloudRemote = null; store.set('dp-cloud', pk);
+  const ok = await cloudPush(true);
+  if (!account) return;                                  // the session was over: said by the dialog itself
+  if (!ok) { cloudRemote = was; store.set('dp-cloud', owner); acctMsg.textContent = L('No se pudo guardar. Inténtalo más tarde.', 'Could not save. Try again later.'); } else acctMsg.textContent = L('Guardado.', 'Saved.');
+  showSaved();
+}));
+accountReady.then(cloudCheck);
+showSaved();

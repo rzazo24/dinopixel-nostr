@@ -185,7 +185,6 @@ function press() {
 const MAZE_KEYS = { ArrowRight: [1, 0], KeyD: [1, 0], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowDown: [0, 1], KeyS: [0, 1], ArrowUp: [0, -1], KeyW: [0, -1] };
 document.addEventListener('keydown', (e) => {
   if (!acctEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeAcct(); } return; }
-  if (!cloudEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeCloud(); } return; }
   if (!dailyEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeDaily(); } return; }
   if (!shopEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeShop(); } return; }
   if (!achEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeAch(); } return; }

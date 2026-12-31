@@ -14,6 +14,8 @@ export function openDb(file) {
     CREATE INDEX IF NOT EXISTS scores_rank ON scores (period, board, score DESC, at);
     -- date of the last event made for each address: a newer one must be dated later or relays would keep the old one
     CREATE TABLE IF NOT EXISTS published (d TEXT PRIMARY KEY, pubkey TEXT NOT NULL, created_at INTEGER NOT NULL, live INTEGER NOT NULL) STRICT;
+    -- each player's progress, as the game sends it; rev names the copy, so an old device cannot run over a newer one
+    CREATE TABLE IF NOT EXISTS saves (pubkey TEXT PRIMARY KEY, rev TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, event TEXT NOT NULL, since INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL) STRICT;
   `);
   const cache = new Map();

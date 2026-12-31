@@ -9,7 +9,11 @@ const LOGIN_TTL_MS = 10 * 60 * 1000;
 const SESSION_MS = 180 * 24 * 3600 * 1000;
 const PROFILE_MS = 24 * 3600 * 1000;
 const COOKIE = '__Host-dino';
-const MAX_BODY = 20000;
+const MAX_BODY = 20000, MAX_SAVE = 60000;               // (what a page may send while closing: 64 kB)
+const REV = /^[0-9a-f]{16}$/;
+// the progress is the player's own and only goes back to them: it only has to look like what the game stores
+const isSave = (d) => !!d && typeof d === 'object' && d.v === 1 && !!d.keys && typeof d.keys === 'object' && !Array.isArray(d.keys)
+  && Object.keys(d.keys).length <= 200 && Object.entries(d.keys).every(([k, v]) => /^dp-[a-z0-9-]{1,40}$/.test(k) && typeof v === 'string');
 const HEX64 = /^[0-9a-f]{64}$/;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
@@ -151,13 +155,34 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
         me: at ? row(db.get(sql + ' AND s.pubkey = ?', period, board, me), at.rank) : null, endsAt: weekly ? wk.end : null }];
     },
 
-    // everything about the player who asks: scores, profile, sessions; and the published events, with a deletion request
+    // the player's progress. ?have=<rev>: do not send again a copy the device already has
+    'GET /api/save': (req, res, b, query) => {
+      const s = session(req);
+      if (!s) return [401, { error: 'login' }];
+      if (limited('load:' + s.pubkey, 600)) return [429, { error: 'rate' }];
+      const x = db.get('SELECT * FROM saves WHERE pubkey = ?', s.pubkey);
+      return [200, !x ? { rev: null } : { rev: x.rev, savedAt: x.at, ...(x.rev === query.get('have') ? {} : { data: JSON.parse(x.data) }) }];
+    },
+    // { data, rev, bases, force }: taken if the copy we hold is one the device knew (bases); if not, 409 with ours, and the player decides (force)
+    'POST /api/save': (req, res, b) => {
+      const s = session(req);
+      if (!s) return [401, { error: 'login' }];
+      if (limited('save:' + s.pubkey, 300)) return [429, { error: 'rate' }];
+      if (!isSave(b.data) || !REV.test(b.rev) || !Array.isArray(b.bases)) return [400, { error: 'invalid' }];
+      const x = db.get('SELECT * FROM saves WHERE pubkey = ?', s.pubkey);
+      if (x && b.force !== true && !b.bases.includes(x.rev)) return [409, { error: 'newer', rev: x.rev, savedAt: x.at, data: JSON.parse(x.data) }];
+      db.run('INSERT INTO saves (pubkey, rev, data, at) VALUES (?, ?, ?, ?) ON CONFLICT (pubkey) DO UPDATE SET rev = excluded.rev, data = excluded.data, at = excluded.at', s.pubkey, b.rev, JSON.stringify({ v: 1, keys: b.data.keys }), now());
+      return [200, { ok: true, rev: b.rev, savedAt: now() }];
+    },
+
+    // everything about the player who asks: scores, progress, profile, sessions; and the published events, with a deletion request
     'POST /api/delete': (req, res) => {
       const s = session(req);
       if (!s) return [401, { error: 'login' }];
       const removed = db.tx(() => {
         nostr.queueDeletion(s.pubkey);
         const n = db.run('DELETE FROM scores WHERE pubkey = ?', s.pubkey);
+        db.run('DELETE FROM saves WHERE pubkey = ?', s.pubkey);
         db.run('DELETE FROM players WHERE pubkey = ?', s.pubkey);
         db.run('DELETE FROM sessions WHERE pubkey = ?', s.pubkey);
         return n;
@@ -168,9 +193,10 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
     },
   };
 
-  async function readBody(req) {
+  async function readBody(req, max) {
     let raw = '';
-    for await (const c of req) { raw += c; if (raw.length > MAX_BODY) return null; }
+    req.setEncoding('utf8');
+    for await (const c of req) { raw += c; if (raw.length > max) return null; }
     try { const b = JSON.parse(raw || '{}'); return b && typeof b === 'object' && !Array.isArray(b) ? b : {}; } catch { return {}; }
   }
   async function handle(req, res) {
@@ -183,7 +209,7 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
       if (req.method === 'POST') {
         // JSON only: another site's form cannot send it, and SameSite keeps the cookie at home anyway
         if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return send(415, { error: 'json' });
-        body = await readBody(req);
+        body = await readBody(req, u.pathname === '/api/save' ? MAX_SAVE : MAX_BODY);
         if (!body) { res.setHeader('Connection', 'close'); return send(413, { error: 'too_big' }); }
       }
       return send(...await route(req, res, body, u.searchParams));

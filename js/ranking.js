@@ -183,8 +183,9 @@ async function deleteMyData() {
   const pk = account && account.pubkey;
   store.set('dp-queue', JSON.stringify(readQueue().filter((x) => x.pk !== pk)));
   pendingRun = null; lastRank = null;
+  ['dp-cloud', 'dp-cloud-rev', 'dp-cloud-tries', 'dp-cloud-at'].forEach((k) => store.set(k, ''));   // the copy in the account is gone; what is on this device stays
   setAccount(null);
-  rankMsg.textContent = L('Tus datos se han borrado del ranking.', 'Your data has been deleted from the ranking.');
+  rankMsg.textContent = L('Tus datos se han borrado del servidor.', 'Your data has been deleted from the server.');
   loadRank(rankBoard);
 }
 $('rank-del').addEventListener('click', deleteMyData);

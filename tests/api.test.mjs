@@ -99,10 +99,26 @@ try {
   t.check('ranking: old weeks are cleaned up', site.db.get("SELECT count(*) n FROM scores WHERE period <> 'all'").n === 0);
   shift = 0;
 
+  /* ---- progress saved in the account ---- */
+  const save = (c, runs, rev, bases = [], more = {}) => c.post('/api/save', { data: { v: 1, keys: { 'dp-stats': JSON.stringify({ runs }) } }, rev: rev.repeat(16), bases: bases.map((x) => x.repeat(16)), ...more });
+  const runsOf = (d) => JSON.parse(d.keys['dp-stats']).runs;
+  t.check('save: only for who is logged in', (await save(anon, 1, 'a')).status === 401 && (await anon.get('/api/save')).status === 401);
+  t.check('save: nothing at first', (await ana.get('/api/save')).body.rev === null);
+  t.check('save: kept and given back', (await save(ana, 1, 'a')).body.ok && runsOf((await ana.get('/api/save')).body.data) === 1);
+  t.check('save: not sent again to who already has it', !('data' in (await ana.get('/api/save?have=' + 'a'.repeat(16))).body));
+  t.check('save: the next copy follows from the last', (await save(ana, 2, 'b', ['a'])).status === 200);
+  const old = await save(ana, 9, 'c', ['a']);
+  t.check('save: a device that did not know the last copy is refused, and gets it', old.status === 409 && runsOf(old.body.data) === 2 && runsOf((await ana.get('/api/save')).body.data) === 2);
+  t.check('save: unless the player says so', (await save(ana, 9, 'c', [], { force: true })).status === 200 && runsOf((await ana.get('/api/save')).body.data) === 9);
+  t.check('save: each player has their own', (await leo.get('/api/save')).body.rev === null);
+  const odd = async (data) => (await ana.post('/api/save', { data, rev: 'd'.repeat(16), bases: ['c'.repeat(16)] })).status;
+  t.check('save: only what the game stores', (await odd(null)) === 400 && (await odd({ v: 1, keys: [] })) === 400 && (await odd({ v: 1, keys: { other: 'x' } })) === 400 && (await odd({ v: 1, keys: { 'dp-a': 1 } })) === 400 && (await save(ana, 1, 'z')).status === 400);
+  t.check('save: room for a big one, not for a huge one', (await odd({ v: 1, keys: { 'dp-a': 'x'.repeat(50000) } })) === 200 && (await odd({ v: 1, keys: { 'dp-a': 'x'.repeat(70000) } })) === 413);
+
   /* ---- delete ---- */
   await until(() => site.db.get('SELECT count(*) n FROM outbox').n === 0);
   const del = await ana.post('/api/delete', {});
-  t.check('delete: removes the scores and closes the session', del.body.ok && (await anon.get('/api/ranking')).body.rows.every((r) => r.pk !== ana.pubkey) && ana.cookie === '' && !site.db.get('SELECT 1 FROM players WHERE pubkey = ?', ana.pubkey));
+  t.check('delete: removes the scores and closes the session', del.body.ok && (await anon.get('/api/ranking')).body.rows.every((r) => r.pk !== ana.pubkey) && ana.cookie === '' && !site.db.get('SELECT 1 FROM players WHERE pubkey = ?', ana.pubkey) && !site.db.get('SELECT 1 FROM saves WHERE pubkey = ?', ana.pubkey));
   t.check('delete: asks the relays to delete what was published', await until(() => relayB.events.some((e) => e.kind === 5)));
   const d5 = relayB.events.find((e) => e.kind === 5);
   t.check('delete: exactly that player\'s events', d5.pubkey === site.gamePubkey && d5.tags.filter((x) => x[0] === 'a').map((x) => x[1]).sort().join() === ['cat', 'dog'].map((a) => `30762:${site.gamePubkey}:dinopixel:${ana.pubkey}:${a}`).join(), d5.tags);
@@ -120,7 +136,7 @@ try {
   /* ---- weeks, limits ---- */
   const id = (iso) => R.weekInfo(Date.parse(iso)).id;
   t.check('weeks: Monday 00:00 UTC starts one, also across a new year', id('2026-10-18T23:59:59Z') === '2026-10-12' && id('2026-10-19T00:00:00Z') === '2026-10-19' && id('2027-01-01T12:00:00Z') === '2026-12-28');
-  t.check('unknown addresses and methods', (await anon.get('/api/save')).status === 404 && (await anon.get('/api/login')).status === 405);
+  t.check('unknown addresses and methods', (await anon.get('/api/nothing')).status === 404 && (await anon.get('/api/login')).status === 405);
   t.check('huge bodies are refused', (await anon.post('/api/login', { event: 'x'.repeat(30000) })).status === 413);
   const eva = apiClient(B, { ip: '3.3.3.3' }); await eva.login();
   let last = 0; for (let i = 0; i < 61; i++) last = (await eva.submit({ score: 20 + i })).status;

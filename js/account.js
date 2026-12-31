@@ -34,9 +34,10 @@ function showAccount() {
   }
 }
 function setAccount(a) {
+  if (!a || !account || a.pubkey !== account.pubkey) { cloudReady = false; cloudRemote = null; }   // another player: ask again what they have saved
   account = a;
   store.set('dp-acct', JSON.stringify(a));
-  showAccount();
+  showAccount(); showSaved();
 }
 function sessionLost() {                                 // the server says nobody is logged in (it expired, or the data was deleted elsewhere)
   if (account) setAccount(null);
@@ -93,6 +94,7 @@ async function login(ask) {
     acctMsg.textContent = L('¡Hola, ' + account.name + '!', 'Hello, ' + account.name + '!');
     $('acct-close').focus();
     await sendPending();
+    cloudCheck();                                        // and the progress the account keeps
   } catch (e) {
     if (round !== acctRound) return;
     stopLogin();
@@ -136,7 +138,7 @@ function openAcct(msg) {
   stopLogin(); resetDeleteLabel();
   acctMsg.textContent = typeof msg === 'string' ? msg : '';
   acctEl.hidden = false;
-  showAccount();
+  showAccount(); showSaved();
   if (!account) loadSigner().then((s) => { $('acct-ext').hidden = !s.hasExtension(); }).catch(() => { /* offline: said when they try */ });
   $('acct-close').focus();
 }
@@ -164,4 +166,5 @@ $('acct-back').addEventListener('click', () => { stopLogin(); acctMsg.textConten
 $('acct-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('acct-open').getAttribute('href')); acctMsg.textContent = L('Enlace copiado: pégalo en tu firmante.', 'Link copied: paste it in your signer.'); } catch { acctMsg.textContent = L('No se pudo copiar', 'Could not copy'); } });
 $('acct-logout').addEventListener('click', logout);
 showAccount();
-checkAccount();
+// once every script is there: the answer must not arrive before cloud.js does
+const accountReady = new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true })).then(checkAccount);

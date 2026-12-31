@@ -340,6 +340,80 @@ try {
   t.check('account: the corner buttons do not cover the title on a landscape phone, even with a long name', corner);
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 560, deviceScaleFactor: 1, mobile: false });
 
+  /* ---- progress in the account: two devices (the same browser, wiped) and one player ---- */
+  {
+  const extAs = (u) => ev(`window.nostr = { signEvent: async (e) => (await fetch('/__sign?u=${u}', { method: 'POST', body: JSON.stringify(e) })).json() }`);
+  const enter = async (u) => { await extAs(u); await click('acct-chip'); await sleep(200); await click('acct-ext'); return chrome.waitFor(`!!__dp.account`, 8000); };
+  const inDb = () => { const x = site.db.get('SELECT data FROM saves ORDER BY at DESC'); return x && JSON.parse(x.data).keys; };
+  const coinsInDb = () => { const k = inDb(); return k && JSON.parse(k['dp-stats']).coins; };
+  const until = async (f, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await sleep(60); } return false; };
+  const device = (coins, more = '') => fresh(`localStorage.setItem('dp-best', '${coins * 10}'); localStorage.setItem('dp-stats', JSON.stringify({ coins: ${coins}, runs: 5 })); ${more}`);
+  const played = (coins) => ev(`__dp.stats.coins = ${coins}; cloudSaveSoon()`);      // what the end of a run does
+  const asks = () => ev(`!document.getElementById('acct').hidden && !document.getElementById('acct-choice').hidden`);
+
+  await device(77, `localStorage.setItem('dp-skin-dino', 'gold'); localStorage.setItem('dp-vol', '0.5')`);
+  t.check('save: logging in saves what this device has', (await enter('eva')) && await until(() => coinsInDb() === 77) && inDb()['dp-best'] === '770' && inDb()['dp-skin-dino'] === 'gold');
+  t.check('save: device settings and account data stay here', Object.keys(inDb()).every((k) => !/^dp-(vol|lang|acct|cloud|queue)/.test(k)), Object.keys(inDb()));
+  t.check('save: the dialog says it is saved', await chrome.waitFor(`/Partida guardada/.test(document.getElementById('acct-saved').textContent)`, 3000));
+  await esc(); await startRun(); await chrome.waitFor(`__dp.state === 'over'`, 25000);
+  t.check('save: a finished run is saved by itself', await until(() => JSON.parse(inDb()['dp-stats']).runs === 6));
+
+  await fresh(`localStorage.setItem('dp-vol', '0.25')`);                               // another phone, new
+  await enter('eva');
+  t.check('save: on a new device it comes back without asking', await chrome.waitFor(`document.readyState === 'complete' && window.__dp && __dp.best === 770 && __dp.stats.runs === 6`, 8000) && (await ev(`localStorage.getItem('dp-skin-dino')`)) === 'gold');
+  t.check('save: with the settings of this device', (await ev(`localStorage.getItem('dp-vol')`)) === '0.25');
+  await sleep(1200);
+  t.check('save: and it stays put (no reloading in circles)', await ev(`performance.now() > 1000`));
+
+  // played on another device meanwhile, nothing new here: it is brought when coming back
+  const other = apiClient(base, { ip: '8.8.4.4' });
+  other.cookie = (await chrome.send('Network.getCookies', { urls: [base] })).result.cookies.map((c) => c.name + '=' + c.value).join('; ');
+  const elsewhere = async (coins) => { const cur = (await other.get('/api/save')).body; const keys = { ...cur.data.keys, 'dp-stats': JSON.stringify({ ...JSON.parse(cur.data.keys['dp-stats']), coins }) };
+    return other.post('/api/save', { data: { v: 1, keys }, rev: [...Array(16)].map(() => (Math.random() * 16 | 0).toString(16)).join(''), bases: [cur.rev] }); };
+  await elsewhere(200); await ev(`document.dispatchEvent(new Event('visibilitychange'))`);
+  t.check('save: played elsewhere, nothing new here: it is brought over', await chrome.waitFor(`window.__dp && __dp.stats.coins === 200`, 8000));
+  await sleep(800);
+  // played on both: the player chooses
+  await elsewhere(300); await played(250);
+  t.check('save: played on both: it asks, and shows the two', await chrome.waitFor(`!document.getElementById('acct-choice').hidden`, 8000) && (await asks()) && /300 monedas/.test(await ev(`document.getElementById('save-there-sum').textContent`)) && /250 monedas/.test(await ev(`document.getElementById('save-here-sum').textContent`)));
+  await ev(`document.dispatchEvent(new Event('visibilitychange'))`); await esc(); await played(251); await sleep(2600);
+  t.check('save: nothing is overwritten while there is no answer', coinsInDb() === 300);
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 340, deviceScaleFactor: 2, mobile: true });
+  await click('acct-chip'); await sleep(300);
+  t.check('save: the question fits a landscape phone', (await asks()) && await ev(`(() => { const b = document.getElementById('acct-body'), r = document.getElementById('save-here').getBoundingClientRect(), q = b.getBoundingClientRect(); return r.bottom <= q.bottom && document.getElementById('save-here').scrollWidth <= document.getElementById('save-here').clientWidth + 1; })()`));
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 560, deviceScaleFactor: 1, mobile: false });
+  await click('save-here');
+  t.check('save: keeping this device\'s', await until(() => coinsInDb() === 251) && await chrome.waitFor(`document.getElementById('acct-choice').hidden`, 3000));
+  await esc(); await elsewhere(400); await played(260); await chrome.waitFor(`!document.getElementById('acct-choice').hidden`, 8000);
+  await click('save-there');
+  t.check('save: keeping the account\'s', await chrome.waitFor(`window.__dp && __dp.stats.coins === 400`, 8000) && coinsInDb() === 400);
+  await sleep(900);
+  // an answer that never arrives must not look like another device
+  await ev(`window.__f = window.fetch; window.fetch = (u, o) => window.__f(u, o).then((r) => (String(u) === '/api/save' ? Promise.reject(new Error('cut')) : r))`);
+  await played(410); await until(() => coinsInDb() === 410); await sleep(200);
+  await ev(`window.fetch = window.__f`); await played(420);
+  t.check('save: a lost answer is not taken for another device', await until(() => coinsInDb() === 420) && !(await ev('!!__dp.cloudRemote')));
+  // a conflict found during a run waits for the menu
+  await startRun(); await elsewhere(500); await chrome.waitFor(`__dp.state === 'over'`, 25000); await chrome.waitFor(`!!__dp.cloudRemote`, 8000);
+  t.check('save: a run is not interrupted by the question', !(await asks()));
+  await click('home');
+  t.check('save: it is asked in the menu', await chrome.waitFor(`!document.getElementById('acct-choice').hidden && !document.getElementById('acct').hidden`, 5000));
+  await click('save-here'); await until(() => coinsInDb() !== 500); await sleep(300);
+  // somebody else logs in on this device
+  await click('acct-logout'); await chrome.waitFor(`!__dp.account`, 5000); await esc();
+  const kept = coinsInDb();
+  await enter('luis');
+  t.check('save: another player here is asked before taking this progress', await chrome.waitFor(`!document.getElementById('acct-choice').hidden`, 8000) && /empezar de cero/.test(await ev(`document.getElementById('save-there-sum').textContent`)) && site.db.get('SELECT count(*) n FROM saves').n === 1);
+  await click('save-there');
+  t.check('save: and can start from scratch', await chrome.waitFor(`window.__dp && __dp.stats.runs === 0 && __dp.best === 0`, 8000) && coinsInDb() === kept);
+  await sleep(800); await click('acct-chip'); await click('acct-logout'); await chrome.waitFor(`!__dp.account`, 5000); await esc();
+  await enter('eva');
+  t.check('save: the first player finds theirs as it was', await chrome.waitFor(`window.__dp && __dp.stats.runs > 0 && __dp.best === 770`, 8000));
+  await sleep(1200); await click('rank-btn'); await sleep(300); await click('rank-del'); await click('rank-del'); await chrome.waitFor(`!__dp.account`, 5000);
+  t.check('save: deleting my data deletes it too', site.db.get('SELECT count(*) n FROM saves').n === 0);
+  await esc();
+  }
+
   /* ---- statistics + shop ---- */
   await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:1500, runs:42, timeSec:5430, jumps:812}))`);
   await click('ach-btn'); await ev(`document.querySelector('[data-atab=stats]').click()`); await sleep(150);

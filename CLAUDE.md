@@ -24,7 +24,8 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
   (kind 30762, `d` = `dinopixel:<pubkey>:<animal>`), signed by the game.
 - Names and pictures come from strangers' profiles: always text nodes, always `cleanName`, pictures only through `/avatar`.
 - The CSP lives in [deploy/dino.caddy.template](deploy/dino.caddy.template) and the tests apply it: no inline scripts, nothing from other origins.
-- Cloud save by recovery code (cloud.js, `#cloud`) is hidden: it will come back tied to the account.
+- Progress saves in the account ([js/cloud.js](js/cloud.js), table `saves`): each copy has a random `rev`, and the server refuses one that does not follow
+  from a copy the device knew (409). Both sides changed → the player chooses; never overwrite without asking.
 
 ## Code layout
 

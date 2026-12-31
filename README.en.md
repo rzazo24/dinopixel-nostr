@@ -310,6 +310,18 @@ only this login is enough:
 
 The cryptography ([signer/](signer/), bundled into `js/vendor/signer.js` with `npm run signer`) is only downloaded when that screen opens.
 
+## Your progress, in the account
+
+While you are logged in, progress saves itself: records, coins, purchases, looks, achievements, stats and challenges. Device settings
+(speed, volume, language...) do not travel. It saves after each run, after a purchase and when you leave the app, and comes back when you
+log in on another device.
+
+If the account and the device have different progress (you played offline, or before logging in), the game shows both and you choose which one to
+keep: neither is ever overwritten without asking. When you log out, the progress stays on the device.
+
+The copy is on our server; nothing of it is published on Nostr. Endpoints: `GET /api/save?have=<version>` and `POST /api/save`
+(`{ data, rev, bases, force }`).
+
 ## Global ranking
 
 Two periods: **Week** (resets every Monday at 00:00 UTC) and **All time**, each with a global board and one per animal (top 20 and
@@ -321,7 +333,7 @@ your position). Names and pictures come from Nostr profiles; pictures go through
 - **Cheating:** there is no perfect protection in a browser game. The server signs each run when it starts, checks that the time gone
   by fits the score, takes each run once and limits submissions. It stops casual cheating, not someone determined.
 - **Offline:** the score is kept and sent when the network is back.
-- **Privacy:** we store your public key, your profile's name and picture, and your best scores. The IP is used for a moment, in
+- **Privacy:** we store your public key, your profile's name and picture, your best scores and your progress. The IP is used for a moment, in
   memory, to limit submissions. *Delete my data* removes everything from the server and asks relays to delete the events (NIP-09);
   relays usually do, but nobody can make them.
 
@@ -379,7 +391,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v2';   // -> 'dinopixel-nostr-v3', ...
+const CACHE = 'dinopixel-nostr-v3';   // -> 'dinopixel-nostr-v4', ...
 ```
 
 Install notes:
@@ -421,7 +433,7 @@ js/             the game, split by topic and loaded in this order:
   ranking.js      online ranking
   account.js      Nostr account: log in and out
   daily.js        daily challenge
-  cloud.js        cloud save (hidden until it works per account)
+  cloud.js        saving progress in the account
   vendor/signer.js  NIP-07 and NIP-46, made from signer/
   menu.js         menu, settings, install, PWA and test hook
 sw.js           service worker (cache, new version notice)

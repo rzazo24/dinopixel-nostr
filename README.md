@@ -311,6 +311,18 @@ falta mientras juegas. El juego no puede publicar nada en tu nombre. Con
 
 La criptografía ([signer/](signer/), empaquetada en `js/vendor/signer.js` con `npm run signer`) solo se descarga al abrir esa pantalla.
 
+## Tu partida, en la cuenta
+
+Con la cuenta puesta, el progreso se guarda solo: récords, monedas, compras, aspectos, logros, estadísticas y retos. Los ajustes del
+dispositivo (velocidad, volumen, idioma...) no viajan. Se guarda al terminar cada partida, al comprar y al salir de la app, y al entrar
+en otro dispositivo se recupera.
+
+Si la cuenta y el dispositivo tienen partidas distintas (jugaste sin conexión, o antes de entrar), el juego enseña las dos y eliges con cuál
+te quedas: nunca se machaca una sin preguntar. Al salir de la cuenta, el progreso sigue en el dispositivo.
+
+La copia está en nuestro servidor, sin publicar nada en Nostr. Endpoints: `GET /api/save?have=<versión>` y `POST /api/save`
+(`{ data, rev, bases, force }`).
+
 ## Ranking global
 
 Dos periodos: **Semana** (se reinicia cada lunes a las 00:00 UTC) e **Histórico**, cada uno con tablero global y uno por
@@ -324,7 +336,7 @@ así que quien la aloja no ve a los jugadores.
   tiempo cuadre con la puntuación, acepta cada partida una sola vez y limita los envíos. Frena las trampas casuales, no a
   alguien decidido.
 - **Sin conexión:** la puntuación se guarda y se envía cuando vuelva la red.
-- **Privacidad:** se guardan tu clave pública, el nombre y la foto de tu perfil y tus mejores puntuaciones. La IP se usa un
+- **Privacidad:** se guardan tu clave pública, el nombre y la foto de tu perfil, tus mejores puntuaciones y tu partida. La IP se usa un
   momento, en memoria, para limitar envíos. *Borrar mis datos* lo elimina todo del servidor y pide a los relés que borren los
   eventos (NIP-09); los relés suelen hacer caso, pero no se les puede obligar.
 
@@ -383,7 +395,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v2';   // -> 'dinopixel-nostr-v3', ...
+const CACHE = 'dinopixel-nostr-v3';   // -> 'dinopixel-nostr-v4', ...
 ```
 
 Notas de instalación:
@@ -425,7 +437,7 @@ js/             el juego, dividido por temas y cargado en este orden:
   ranking.js      ranking online
   account.js      cuenta de Nostr: entrar y salir
   daily.js        reto del día
-  cloud.js        guardado en el servidor (oculto hasta que vaya por cuenta)
+  cloud.js        guardado de la partida en la cuenta
   vendor/signer.js  NIP-07 y NIP-46, generado desde signer/
   menu.js         menú, ajustes, instalación, PWA y gancho de tests
 sw.js           service worker (caché, aviso de nueva versión)

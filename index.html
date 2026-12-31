@@ -34,7 +34,6 @@
   <div class="corner-left">
     <div class="daily-chip" id="daily-chip" role="button" tabindex="0" title="Reto del día" data-en-title="Daily challenge" data-en="Daily"><i data-icon="target"></i><span>Reto</span></div>
     <div class="daily-chip acct-chip" id="acct-chip" role="button" tabindex="0" title="Tu cuenta de Nostr" data-en-title="Your Nostr account"><i data-icon="user"></i><span>Entrar</span></div>
-    <div hidden class="daily-chip cloud-chip" id="cloud-chip" role="button" tabindex="0" title="Guardado en el servidor" data-en-title="Saved on the server" data-en="Save"><i data-icon="cloud"></i><span>Guardado</span></div>
   </div>
   <div class="wallet" id="wallet" title="Tus monedas: toca para ir a la tienda" data-en-title="Your coins: tap to open the shop" role="button" tabindex="0"><i data-icon="coin"></i><span id="coins-total">0</span></div>
   <h1>DINO<span>PIXEL</span></h1>
@@ -109,29 +108,6 @@
     <button id="daily-close" class="small" type="button" data-en="Close"><i data-icon="close"></i><span>Cerrar</span></button>
   </div>
 </div>
-<div id="cloud" class="help" hidden role="dialog" aria-modal="true" aria-label="Guardado" data-en-label="Cloud save">
-  <div class="help-box daily-box">
-    <h2 data-en="CLOUD SAVE">GUARDADO</h2>
-    <div class="help-body" id="cloud-body" tabindex="0">
-      <div id="cloud-off">
-        <p data-en="Save your progress on the server so you never lose it and can move it to another phone: records, coins, purchases, achievements and streak. You will get a code: write it down.">Guarda tu partida en el servidor para no perderla y poder pasarla a otro móvil: récords, monedas, compras, logros y racha. Te daremos un código: anótalo.</p>
-        <button id="cloud-on" class="big" type="button" data-en="TURN ON"><i data-icon="cloud"></i><span>ACTIVAR</span></button>
-      </div>
-      <div id="cloud-active" hidden>
-        <p data-en="Your recovery code:">Tu código de recuperación:</p>
-        <p class="code" id="cloud-code"></p>
-        <div class="row"><button id="cloud-copy" class="small" type="button" data-en="Copy">Copiar</button><button id="cloud-now" class="small" type="button" data-en="Save now">Guardar ahora</button></div>
-        <p class="note" id="cloud-when"></p>
-        <p class="note" data-en="It saves by itself after every run. If you play on two phones with the same code, the last saved run wins.">Se guarda solo al terminar cada partida. Si juegas en dos móviles con el mismo código, vale la última partida guardada.</p>
-      </div>
-      <h3 data-en="Got a code?">¿Tienes un código?</h3>
-      <div class="nickrow"><input id="cloud-input" type="text" maxlength="11" placeholder="XXXXX-XXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Código de recuperación" data-en-label="Recovery code"><button id="cloud-restore" class="small" type="button" data-en="Restore">Recuperar</button></div>
-      <div id="cloud-danger" hidden><button id="cloud-del" class="small" type="button" data-en="Delete server copy"><i data-icon="trash"></i><span>Borrar copia del servidor</span></button></div>
-    </div>
-    <p class="rank-msg" id="cloud-msg" role="status"></p>
-    <button id="cloud-close" class="small" type="button" data-en="Close"><i data-icon="close"></i><span>Cerrar</span></button>
-  </div>
-</div>
 <div id="shop" class="help" hidden role="dialog" aria-modal="true" aria-label="Tienda" data-en-label="Shop">
   <div class="help-box">
     <h2><span data-en="SHOP">TIENDA</span> <span class="shop-balance"><i data-icon="coin"></i><span id="shop-balance">0</span></span></h2>
@@ -171,7 +147,7 @@
     <div class="help-body" id="acct-body" tabindex="0">
       <div id="acct-out">
         <div id="acct-start">
-          <p data-en="Log in with Nostr to enter the ranking. You sign once, and only the login: the game cannot post for you.">Entra con Nostr para salir en el ranking. Solo firmas una vez, y solo la entrada: el juego no puede publicar por ti.</p>
+          <p data-en="Log in with Nostr to enter the ranking and keep your progress on all your devices. You sign once, and only the login: the game cannot post for you.">Entra con Nostr para salir en el ranking y tener tu partida en todos tus dispositivos. Solo firmas una vez, y solo la entrada: el juego no puede publicar por ti.</p>
           <div class="row">
             <button id="acct-ext" class="small" type="button" hidden data-en="Browser extension"><i data-icon="globe"></i><span>Extensión del navegador</span></button>
             <button id="acct-link" class="small" type="button" data-en="Signer app"><i data-icon="phone"></i><span>App firmante</span></button>
@@ -189,7 +165,17 @@
       <div id="acct-in" hidden>
         <div id="acct-pic"></div>
         <p class="acct-name" id="acct-name"></p>
-        <p class="note" data-en="Your best scores enter the ranking by themselves.">Tus mejores puntuaciones entran solas en el ranking.</p>
+        <div id="acct-ok">
+          <p class="note" id="acct-saved"></p>
+          <p class="note" data-en="Your best scores enter the ranking by themselves.">Tus mejores puntuaciones entran solas en el ranking.</p>
+        </div>
+        <div id="acct-choice" hidden>
+          <p data-en="Your account and this device have different progress. Which one do you keep? The other one is lost.">Tu cuenta y este dispositivo tienen partidas distintas. ¿Con cuál te quedas? La otra se pierde.</p>
+          <div class="saves">
+            <div><button id="save-there" class="small" type="button" data-en="The account's"><i data-icon="cloud"></i><span>La de la cuenta</span></button><p class="note" id="save-there-sum"></p></div>
+            <div><button id="save-here" class="small" type="button" data-en="This device's"><i data-icon="phone"></i><span>La de este dispositivo</span></button><p class="note" id="save-here-sum"></p></div>
+          </div>
+        </div>
         <button id="acct-logout" class="small" type="button" data-en="Log out">Salir</button>
       </div>
     </div>
