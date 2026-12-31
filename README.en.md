@@ -471,10 +471,12 @@ How it's made, in case you want to tinker with it:
 ## License
 
 The code and art of this project are released under the [MIT](LICENSE) license. The Press Start 2P font (in
-`fonts/`) keeps its own license, the [SIL OFL 1.1](fonts/OFL.txt).
+`fonts/`) keeps its own license, the [SIL OFL 1.1](fonts/OFL.txt), and so do the libraries bundled in
+`js/vendor/signer.js`: [theirs](js/vendor/LICENSES.txt).
 
 ## Credits
 
 - [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) font by CodeMan38, under the
   [SIL Open Font License 1.1](fonts/OFL.txt).
-- Inspired by Chrome's offline dinosaur. All art and code in this project are original.
+- Inspired by Chrome's offline dinosaur. The game's art and code are original; the cryptography is by
+  [nostr-tools](https://github.com/nbd-wtf/nostr-tools) and [noble](https://paulmillr.com/noble/), and the QR by [uqr](https://github.com/unjs/uqr).

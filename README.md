@@ -474,10 +474,12 @@ Cómo está hecho, por si quieres tocarlo:
 ## Licencia
 
 El código y el arte de este proyecto se publican bajo la licencia [MIT](LICENSE). La fuente Press Start 2P
-(en `fonts/`) mantiene su propia licencia, la [SIL OFL 1.1](fonts/OFL.txt).
+(en `fonts/`) mantiene su propia licencia, la [SIL OFL 1.1](fonts/OFL.txt), y las librerías incluidas en `js/vendor/signer.js`,
+[las suyas](js/vendor/LICENSES.txt).
 
 ## Créditos
 
 - Fuente [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) de CodeMan38, bajo licencia
   [SIL Open Font License 1.1](fonts/OFL.txt).
-- Inspirado en el dinosaurio sin conexión de Chrome. Todo el arte y el código de este proyecto son originales.
+- Inspirado en el dinosaurio sin conexión de Chrome. El arte y el código del juego son originales; la criptografía es de
+  [nostr-tools](https://github.com/nbd-wtf/nostr-tools) y [noble](https://paulmillr.com/noble/), y el QR, de [uqr](https://github.com/unjs/uqr).

@@ -2,6 +2,10 @@
   "name": "dinopixel-nostr",
   "private": true,
   "version": "1.0.0",
+  "description": "Pixel-art endless runner on Nostr: log in with NIP-07 or NIP-46, records published as signed events",
+  "license": "MIT",
+  "homepage": "https://dino.hivescope.xyz",
+  "repository": "github:rzazo24/dinopixel-nostr",
   "type": "commonjs",
   "engines": {
     "node": ">=24"
