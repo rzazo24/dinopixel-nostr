@@ -1,5 +1,5 @@
 // Bump this on every release: it is what makes browsers see a "new version".
-const CACHE = 'dinopixel-nostr-v1';
+const CACHE = 'dinopixel-nostr-v2';
 const ASSETS = [
   './',
   'index.html',
@@ -33,10 +33,10 @@ const ASSETS = [
   'js/cloud.js',
   'js/menu.js',
   'manifest.json',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/icon-maskable-512.png',
-  'icons/apple-touch-icon.png',
+  'icons/night-192.png',
+  'icons/night-512.png',
+  'icons/night-maskable-512.png',
+  'icons/night-touch-180.png',
   'fonts/press-start-2p.woff2',
 ];
 
