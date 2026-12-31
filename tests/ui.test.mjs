@@ -1238,6 +1238,7 @@ try {
   await ev(`updateMaze(5)`); t.check('chicks: it waits until you say where to go', (await at()) === '2,4');
   await key('ArrowRight'); await ev(`__cell(2)`);
   t.check('chicks: one you reach joins the line behind you (20 points), and another one comes', (await at()) === '4,4' && (await ev(`maze.n === 1 && maze.pts === 20 && maze.out.length === 2 && maze.body.length === 1 && maze.body[0].x === 3`)), await ev(`JSON.stringify([maze.n, maze.pts, maze.out, maze.body])`));
+  await ev(`maze.out = [{ x: 16, y: 8, t: 0 }, { x: 0, y: 8, t: 0 }]; maze.food = []`);   // the new one comes anywhere: in column 8 (3 % of the runs) the turn up would rightly be for that column
   await ev(`__line([[6, 4], [5, 4]], [1, 0])`); await key('ArrowRight'); await ev(`__cell()`); await key('ArrowUp'); await key('ArrowLeft'); await ev(`__cell(3)`);
   t.check('chicks: two turns in a row are remembered (a quick U-turn)', (await at()) === '5,3', await at());
   // turning: running right along row 4 with three chicks behind, 20 % of a cell per step (a cell is 5 steps); then the presses and the steps in between, and where it ends up
@@ -1957,6 +1958,7 @@ try {
   await crash(); await sleep(500);
   t.check('duel: won, the game over says so', await ev(`__dp.textBoxes.some(b => /Duelo ganado a RAUL/.test(b.t))`));
   t.check('duel: duels are not sent to the ranking', !(await ev(`__sent.some((u) => /api\\/score/.test(u))`)) && (await ev(`__sent.some((u) => /api\\/start/.test(u))`)));
+  await ev(`account = { pubkey: 'a'.repeat(64), name: 'Ana ⚡', picture: null }; showAccount()`);   // the name in the link is the account's
   await ev(`window.__shared = null; navigator.share = (d) => { window.__shared = d; return Promise.resolve(); }`);
   await click('share-btn'); await sleep(200);
   const rematch = await ev(`window.__shared`);
