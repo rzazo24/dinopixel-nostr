@@ -119,9 +119,9 @@ function ago(ts) {
 }
 const cloudSum = (record, coins, runs) => L('Récord ', 'Best ') + num(record) + ' - ' + num(coins) + L(' monedas - ', ' coins - ') + num(runs) + L(' partidas', ' runs');
 function cloudSumOf(data) {
-  let s = {}; try { s = JSON.parse(data.keys['dp-stats']) || {}; } catch { /* none */ }
+  const read = (k) => { try { return JSON.parse(data.keys[k]) || {}; } catch { return {}; } }, s = read('dp-stats');
   const n = (v) => Number(v) || 0;
-  return cloudSum(n(data.keys['dp-best']), n(s.coins) + n(s.bonus) - n(s.spent), n(s.runs));
+  return cloudSum(n(data.keys['dp-best']), n(s.coins) + n(s.bonus) + achCoins(read('dp-ach')) - n(s.spent), n(s.runs));
 }
 function cloudAsk() { if (acctEl.hidden) openAcct(); else showSaved(); }   // (already open: what it says stays)
 function showSaved() {                                   // the account dialog: how the save is going, or the question

@@ -10,7 +10,7 @@ const CL_COLS = 15, CL_ROWS = 9, CL_GOAL = 70, CL_LIVES = 3;   // the shaft: how
 const CL_G = 0.0124, CL_V = 0.273, CL_SPRING = 0.37, CL_BURN = 0.36;   // gravity, and take-off speeds: a bounce (3 cells), a spring (5.5) and off the lava (5.2)
 const CL_SPEED = 0.13, CL_DRAG = 0.26;                   // cells per frame sideways: with the keys, and at most behind the finger
 const CL_LAVA = 0.02, CL_START = -3.5, CL_GROW = 150;   // how fast the lava rises, and from where; frames a broken platform takes to grow back
-const CL_ROW = 6;                                        // points per cell climbed (reaching the top pays like the others: MZ_CLEAR, MZ_PRIZE)
+const CL_ROW = 6;                                        // points per cell climbed (reaching the top pays like the others: MZ_CLEAR, stagePrize)
 
 // The way up: each platform within reach of the one below (`main`), plus some loose ones to the sides.
 function makeClimb(r, hard) {
@@ -48,7 +48,7 @@ function clLand(p) {
   const e = maze.me;
   e.y = p.y; e.sq = 8; maze.base = Math.max(maze.base, p.y);
   if (p.kind === 'goal') {
-    e.vy = 0; mzScore(MZ_CLEAR); stats.bonus += MZ_PRIZE; stats.climbs = (stats.climbs || 0) + 1;
+    e.vy = 0; mzScore(MZ_CLEAR); stats.bonus += stagePrize(); stats.climbs = (stats.climbs || 0) + 1;
     return endMaze('clear');
   }
   e.vy = p.kind === 'spring' ? CL_SPRING : CL_V;

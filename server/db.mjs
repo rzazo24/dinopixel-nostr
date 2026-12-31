@@ -18,6 +18,7 @@ export function openDb(file) {
     CREATE TABLE IF NOT EXISTS saves (pubkey TEXT PRIMARY KEY, rev TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, event TEXT NOT NULL, since INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL) STRICT;
   `);
+  if (!db.prepare('PRAGMA table_info(scores)').all().some((c) => c.name === 'upg')) db.exec('ALTER TABLE scores ADD COLUMN upg INTEGER NOT NULL DEFAULT 0');   // added on 2026-12-31: made with upgrades
   const cache = new Map();
   const q = (sql) => { let s = cache.get(sql); if (!s) cache.set(sql, s = db.prepare(sql)); return s; };
   return {

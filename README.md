@@ -73,7 +73,7 @@ por tu combo. En un duelo, sus ataques son los mismos para los dos.
 
 **Fases especiales:** al superar el jefe de la segunda zona (3000 puntos) se despeja el camino y se abre un **portal**
 que te lleva a un minijuego; al acabar sales por él y la carrera sigue donde estaba. Después sale otro tras un jefe, con al menos 2 minutos de carrera entre uno y otro. Hay siete y se **turnan** (el primero, al azar). Duran 40 segundos, completarlos da
-**+250 puntos y 25 monedas** y, si te pillan o se acaba el tiempo, la carrera sigue y conservas lo ganado. En un duelo son iguales para los dos.
+**+250 puntos y 50 monedas** (10 más por cada vuelta, hasta 100) y, si te pillan o se acaba el tiempo, la carrera sigue y conservas lo ganado. En un duelo son iguales para los dos.
 
 - **Laberinto**: deslizando el dedo (o con las flechas / WASD) recorres los pasillos comiendo migas (5 puntos) y monedas mientras te persiguen pájaros; una
   estrella los asusta 7 segundos y te deja atraparlos (50 puntos cada uno). Se genera al momento y desde la segunda vuelta hay un pájaro más.
@@ -116,7 +116,7 @@ Sombra, Hielo, Chicle; 300 cada uno) o **sombreros** (Gorra 150, Chistera 250, V
 **Bufanda magnética** (400, el imán dura 10 s y atrae desde más lejos), **Collar de la suerte** (600, salen monedas
 tras muchos más obstáculos) y **Gafas de aviador** (700, los pájaros salen más lejos y un **!** rojo en el borde avisa
 de que vienen). En el ranking (global y por animal), las puntuaciones hechas con un accesorio llevan su icono junto al animal, un
-**\*** y van en naranja, con una leyenda debajo.
+**\*** y van en naranja, con una leyenda debajo; las hechas con alguna mejora comprada, un **+**.
 **Mejoras** (pestaña *Mejoras*, valen para todas las partidas y todos los animales, 5 niveles cada una a 100, 250, 500,
 1000 y 2000 monedas): **Imán duradero** (+1 s de imán por nivel), **Más potenciadores** (potenciadores más a
 menudo: del 10 % al 16 % de los obstáculos) y **Fiebre del oro** (monedas doradas más a menudo: del 30 % al 60 %).
@@ -131,7 +131,8 @@ pantalla de inicio de partida. Las monedas de premio se pueden gastar, pero no c
 
 **Retos semanales:** cada semana (de lunes a domingo) hay 3 retos que suman todas las partidas de la semana:
 recoger 250–400 monedas, esquivar 30–50 pájaros o 300–500 obstáculos, superar 3–5 jefes, jugar 15–25 partidas o
-completar 6–10 misiones. Dan 300 o 400 monedas cada uno. Se ven, con su barra de progreso, en el botón **Reto** del menú.
+completar 6–10 misiones. Dan 300 o 400 monedas cada uno. Los objetivos crecen con tu récord al empezar la semana: con más de 3000 puntos,
+9–15 jefes o 12–20 misiones, y con más de 7500, 15–25 jefes, 24–40 misiones o 750–1200 monedas. Se ven, con su barra de progreso, en el botón **Reto** del menú.
 Las partidas en modo Zen no cuentan.
 
 **Fantasma del récord:** una silueta blanca y translúcida de tu animal, con el letrero *RÉCORD*, corre por delante
@@ -262,7 +263,7 @@ Los récords se guardan por animal en el navegador (`localStorage`).
 
 ## Logros
 
-44 logros con aviso en pantalla al conseguirlos y una pantalla **Logros** (botón del menú) con el progreso de cada
+44 logros con aviso en pantalla al conseguirlos, que dan 25, 50 o 100 monedas según lo difícil que sea cada uno (también los que ya tenías), y una pantalla **Logros** (botón del menú) con el progreso de cada
 uno. Entre ellos: puntuaciones (500 a 7000), partidas jugadas, saltos, obstáculos y pájaros esquivados, monedas (100 y 1000), aguantar 2 minutos, uno por habilidad (doble salto del gato, escudo del perro, planeo de la gallina, deslizar del
 pingüino, bola del erizo, rebote del canguro, embestida del rino, monedas dobles del mapache), 1500 con cada animal, desbloquear los 13, entrar en el top 3 del ranking, ser el número 1 de la semana, completar 7 retos diarios, un combo de 50, completar una vuelta a todas las zonas, usar los 5 potenciadores, completar un laberinto, un cruce, una fila de pollitos, una subida, una excavación, una lluvia de huevos y una fase de parejas, superar los 4 eventos sorpresa, elegir 5 ventajas distintas, superar a 5 jefes distintos en persona, compartir, ganar un duelo, recoger 100 caramelos en Halloween y 100 regalos en Navidad. Se guardan en el
 navegador (`localStorage`); los que ya cumplas al abrir el juego se marcan solos, sin avisos.
@@ -406,7 +407,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v5';   // -> 'dinopixel-nostr-v6', ...
+const CACHE = 'dinopixel-nostr-v6';   // -> 'dinopixel-nostr-v7', ...
 ```
 
 Notas de instalación:

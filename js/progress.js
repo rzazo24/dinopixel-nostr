@@ -36,7 +36,7 @@ const lookOf = (a) => dressedLooks(a, skinOf(a.id), hatOf(a.id), gearOf(a.id)); 
 const jsonStore = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k, '{}'))); } catch { return d; } };
 const stats = jsonStore('dp-stats', { runs: 0, jumps: 0, dodged: 0, birds: 0, doubles: 0, shields: 0, glideSec: 0, slidePts: 0, longestRun: 0, podium: 0, weekwin: 0, shared: 0, coins: 0, spent: 0, timeSec: 0, bonus: 0, dailyDone: 0, dailyStreak: 0, dailyLast: '', candy: 0, gifts: 0 });
 const upg = jsonStore('dp-upg', { magnet: 0, power: 0, gold: 0 });   // upgrade levels (UPGRADES)
-const balance = () => stats.coins + stats.bonus - stats.spent;   // spendable: collected + challenge prizes - spent (achievements only count collected)
+const balance = () => stats.coins + stats.bonus + achCoins(ach) - stats.spent;   // spendable: collected + challenge prizes + achievements - spent (achievements only count collected)
 const ach = jsonStore('dp-ach', {});                    // { id: unlock timestamp }
 const animalBest = {};                                  // best score per animal (kept in memory, saved with the record)
 ANIMALS.forEach((a) => { animalBest[a.id] = Number(store.get('dp-hi-' + a.id, '0')) || 0; });
@@ -90,6 +90,12 @@ const ACH = [
   { id: 'perks', name: L('Estratega', 'Strategist'), desc: L('Elige 5 ventajas distintas', 'Choose 5 different perks'), goal: 5, val: () => (stats.perks || 0).toString(2).replace(/0/g, '').length },
   { id: 'daily7', name: L('Constancia', 'Dedication'), desc: L('Completa 7 retos diarios', 'Complete 7 daily challenges'), goal: 7, val: () => stats.dailyDone },
 ];
+// Coins for each achievement, by how hard it is. They are worked out from the ones you have: none is paid twice, and those earned before this count too.
+const ACH_PRIZE = {};
+'s3000 jumps2000 marathon double50 glide20 slide1000 smash50 hops50 rams30 loot50 podium duel halloween christmas combo50 lap maze cross chicks climb dig eggs memo events powers perks daily7'.split(' ').forEach((id) => { ACH_PRIZE[id] = 50; });
+'runs100 s7000 coins1000 master collector weekwin bosses'.split(' ').forEach((id) => { ACH_PRIZE[id] = 100; });
+const achPrize = (id) => ACH_PRIZE[id] || 25;
+const achCoins = (have) => ACH.reduce((n, a) => n + (have[a.id] ? achPrize(a.id) : 0), 0);
 let achQ = [], achShow = { text: '', t: 0 }, newAch = [];
 function checkAch(silent) {
   if (typeof runMode !== 'undefined' && runMode === 'zen' && state === 'running') return;   // zen runs earn nothing
@@ -98,7 +104,7 @@ function checkAch(silent) {
     if (!ach[a.id] && a.val() >= a.goal) {
       ach[a.id] = Date.now();
       got = true;
-      if (!silent) { achQ.push(a.name); newAch.push(a.name); sfx.ach(); haptic([30, 50, 30]); }
+      if (!silent) { achQ.push(a.name + ' +' + achPrize(a.id)); newAch.push(a.name); sfx.ach(); haptic([30, 50, 30]); }
     }
   }
   if (got) saveStats();

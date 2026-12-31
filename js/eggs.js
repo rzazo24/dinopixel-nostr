@@ -45,7 +45,7 @@ function egCatch(o) {
 function egNest() {                                      // on a nest: the basket is emptied and counts
   const k = maze.held; maze.held = 0; maze.n += k; if (maze.me.x > EG_COLS / 2) maze.right += k; mzScore(k * EG_POINTS); egPop('+' + k * EG_POINTS, '#9be564'); sfx.mile(); haptic(20);
   if (maze.n < EG_GOAL) return;
-  mzScore(MZ_CLEAR); stats.bonus += MZ_PRIZE; stats.eggs = (stats.eggs || 0) + 1;
+  mzScore(MZ_CLEAR); stats.bonus += stagePrize(); stats.eggs = (stats.eggs || 0) + 1;
   endMaze('clear');
 }
 function egHurt() {

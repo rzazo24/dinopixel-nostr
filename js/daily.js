@@ -101,21 +101,21 @@ function dailyEnd() {                                  // called on game over: r
 
 /* ---------- weekly challenges ---------- */
 // Three goals a week (Monday to Sunday), over all the runs of the week: progress = a stat now minus its value when the week began.
-// Zen runs don't count (their stats are rolled back).
+// Zen runs don't count (their stats are rolled back). For the same prize the goals grow with your best score (`grow`: up to 3000 points, up to 7500, beyond).
 const WEEKLY_TYPES = {
-  coins: { n: [250, 300, 400], reward: 300, text: (n) => L('Recoge ' + n + ' monedas', 'Collect ' + n + ' coins') },
-  birds: { n: [30, 40, 50], reward: 300, text: (n) => L('Esquiva ' + n + ' pájaros', 'Dodge ' + n + ' birds') },
-  dodged: { n: [300, 400, 500], reward: 300, text: (n) => L('Esquiva ' + n + ' obstáculos', 'Dodge ' + n + ' obstacles') },
-  bosses: { n: [3, 4, 5], reward: 400, text: (n) => L('Supera ' + n + ' jefes de zona', 'Beat ' + n + ' zone bosses') },
-  runs: { n: [15, 20, 25], reward: 300, text: (n) => L('Juega ' + n + ' partidas', 'Play ' + n + ' runs') },
-  missions: { n: [6, 8, 10], reward: 400, text: (n) => L('Completa ' + n + ' misiones', 'Complete ' + n + ' missions') },
+  coins: { n: [250, 300, 400], grow: [1, 2, 3], reward: 300, text: (n) => L('Recoge ' + n + ' monedas', 'Collect ' + n + ' coins') },
+  birds: { n: [30, 40, 50], grow: [1, 2, 3], reward: 300, text: (n) => L('Esquiva ' + n + ' pájaros', 'Dodge ' + n + ' birds') },
+  dodged: { n: [300, 400, 500], grow: [1, 1.5, 2], reward: 300, text: (n) => L('Esquiva ' + n + ' obstáculos', 'Dodge ' + n + ' obstacles') },
+  bosses: { n: [3, 4, 5], grow: [1, 3, 5], reward: 400, text: (n) => L('Supera ' + n + ' jefes de zona', 'Beat ' + n + ' zone bosses') },
+  runs: { n: [15, 20, 25], grow: [1, 1, 1], reward: 300, text: (n) => L('Juega ' + n + ' partidas', 'Play ' + n + ' runs') },
+  missions: { n: [6, 8, 10], grow: [1, 2, 4], reward: 400, text: (n) => L('Completa ' + n + ' misiones', 'Complete ' + n + ' missions') },
 };
 const weekStr = (d = new Date()) => { const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return dateStr(m); };   // the week's Monday
 function makeWeekly(week) {
-  const r = seeded('dinopixel-week:' + week), types = Object.keys(WEEKLY_TYPES), goals = [];
+  const level = best < 3000 ? 0 : best < 7500 ? 1 : 2, r = seeded('dinopixel-week:' + week), types = Object.keys(WEEKLY_TYPES), goals = [];
   while (goals.length < 3) {
     const k = types.splice(Math.floor(r() * types.length), 1)[0], w = WEEKLY_TYPES[k];
-    goals.push({ k, n: w.n[Math.floor(r() * w.n.length)], reward: w.reward, done: false });
+    goals.push({ k, n: w.n[Math.floor(r() * w.n.length)] * w.grow[level], reward: w.reward, done: false });
   }
   const base = {}; goals.forEach((g) => { base[g.k] = stats[g.k] || 0; });
   return { week, goals, base };

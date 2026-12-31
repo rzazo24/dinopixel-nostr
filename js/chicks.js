@@ -112,7 +112,7 @@ function ckLand() {
   const hit = maze.body.findIndex(here);
   if (hit >= 0) ckBreak(hit);
   if (maze.n < CK_GOAL) return ckFill();
-  mzScore(MZ_CLEAR); stats.bonus += MZ_PRIZE; stats.chicks = (stats.chicks || 0) + 1;
+  mzScore(MZ_CLEAR); stats.bonus += stagePrize(); stats.chicks = (stats.chicks || 0) + 1;
   endMaze('clear');
 }
 function updateChicks(dt) {

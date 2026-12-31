@@ -21,6 +21,8 @@ async function fresh(seed = '') {                // clean storage (seeded before
     ${seed}`);
   await chrome.goto(url, 1400);
 }
+// the shop tests start with a round number: what the achievements of their seed are worth is taken off
+const even = async () => { await ev(`stats.bonus -= achCoins(ach); saveStats(); location.reload()`); await sleep(1400); };
 const click = (id) => ev(`document.getElementById('${id}').click()`);
 const tap = () => ev(`document.getElementById('game').dispatchEvent(new PointerEvent('pointerdown',{clientX:300,clientY:50,bubbles:true}))`);
 const esc = () => ev(`document.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',bubbles:true}))`);
@@ -279,8 +281,8 @@ try {
   await ev('clearInterval(window.__onlyTagged)');
   // the menu wallet shows the total of coins ever collected
   await click('pause-btn'); await click('home'); await sleep(200);
-  t.check('wallet: the menu shows the total coins (99 seeded + the ones collected)', (await ev(`document.getElementById('coins-total').textContent`)) === String(await ev('__dp.stats.coins')) && (await ev('__dp.stats.coins')) >= 101);
-  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:12345}))`);
+  t.check('wallet: the menu shows the total coins (99 seeded + the ones collected + achievements)', (await ev(`document.getElementById('coins-total').textContent`)) === String(await ev('__dp.stats.coins + achCoins(ach)')) && (await ev('__dp.stats.coins')) >= 101);
+  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:12345}))`); await even();
   t.check('wallet: big totals are grouped (12.345)', (await ev(`document.getElementById('coins-total').textContent`)) === '12.345');
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 340, deviceScaleFactor: 2, mobile: true }); await sleep(400);
   const wal = await ev(`(() => { const a = document.getElementById('wallet').getBoundingClientRect(), b = document.querySelector('#menu h1').getBoundingClientRect();
@@ -311,7 +313,7 @@ try {
   await tap(); await sleep(150); await noObstacles(); await grounded();
   await ev(`window.__onlyTagged = setInterval(() => { for (let i = __dp.items.length - 1; i >= 0; i--) if (!__dp.items[i].tag) __dp.items.splice(i, 1); }, 3)`);
   await ev(`__dp.items.push({ kind: 'coin', x: 56, dy: -30, w: 14, h: 14, tag: 1 })`); await sleep(300);
-  t.check('daily: completing it pays the prize (50) on top of the coin', (await ev('__dp.daily.done')) && (await ev('__dp.balance()')) === 51 && (await ev('__dp.stats.bonus')) === 50);
+  t.check('daily: completing it pays the prize (50) on top of the coin', (await ev('__dp.daily.done')) && (await ev('__dp.balance()')) === 51 + (await ev('achCoins(ach)')) && (await ev('__dp.stats.bonus')) === 50);
   t.check('daily: a banner announces it, streak starts at 1', (await ev('__dp.banner.text')) === 'Reto del día! +50' && (await ev('__dp.stats.dailyStreak')) === 1 && (await ev('__dp.stats.dailyDone')) === 1);
   t.check('daily: prize coins do not count for the coin achievements', (await ev('__dp.stats.coins')) === 1);
   await ev(`__dp.items.push({ kind: 'coin', x: 56, dy: -30, w: 14, h: 14, tag: 1 })`); await sleep(300);
@@ -376,7 +378,7 @@ try {
   await sleep(800);
   // played on both: the player chooses
   await elsewhere(300); await played(250);
-  t.check('save: played on both: it asks, and shows the two', await chrome.waitFor(`!document.getElementById('acct-choice').hidden`, 8000) && (await asks()) && /300 monedas/.test(await ev(`document.getElementById('save-there-sum').textContent`)) && /250 monedas/.test(await ev(`document.getElementById('save-here-sum').textContent`)));
+  t.check('save: played on both: it asks, and shows the two', await chrome.waitFor(`!document.getElementById('acct-choice').hidden`, 8000) && (await asks()) && (await ev(`document.getElementById('save-there-sum').textContent.includes(num(300 + achCoins(JSON.parse(cloudRemote.data.keys['dp-ach']))) + ' monedas') && document.getElementById('save-here-sum').textContent.includes(num(250 + achCoins(ach)) + ' monedas')`)));
   await ev(`document.dispatchEvent(new Event('visibilitychange'))`); await esc(); await played(251); await sleep(2600);
   t.check('save: nothing is overwritten while there is no answer', coinsInDb() === 300);
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 340, deviceScaleFactor: 2, mobile: true });
@@ -414,6 +416,20 @@ try {
   t.check('save: deleting my data deletes it too', site.db.get('SELECT count(*) n FROM saves').n === 0);
   await esc();
   }
+
+  /* ---- coins: achievements, stages and weekly goals ---- */
+  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({ coins: 100, bonus: 10, spent: 40, jumps: 199 })); localStorage.setItem('dp-ach', JSON.stringify({ first: 1, s500: 1, lap: 1, s7000: 1 }))`);
+  const had = await ev(`Object.keys(ach).length`);
+  t.check('achievements: they pay by difficulty, also those earned before', (await ev(`achPrize('first') + achPrize('lap') + achPrize('s7000')`)) === 175 && (await ev(`balance()`)) === 70 + (await ev(`achCoins(ach)`)) && (await ev(`achCoins({ first: 1, s500: 1, lap: 1, s7000: 1 })`)) === 200 && had >= 4);
+  t.check('achievements: each prize belongs to one that exists', await ev(`Object.keys(ACH_PRIZE).every((id) => ACH.some((a) => a.id === id))`));
+  const purse = await ev(`balance()`); await ev(`stats.jumps = 200; checkAch(); checkAch()`);
+  t.check('achievements: a new one pays once, and is not taken for collected coins', (await ev(`balance()`)) === purse + 25 && (await ev(`stats.coins`)) === 100);
+  await click('ach-btn'); await sleep(150);
+  t.check('achievements: the screen says what each one gives', /Conseguido - 25 monedas/.test(await ev(`document.getElementById('ach-body').textContent`)) && /\/ 100 - 100 monedas/.test(await ev(`document.getElementById('ach-body').textContent`))); await esc();
+  t.check('stages: clearing one pays 50 coins, 10 more every lap up to 100', (await ev(`[0, 1, 4, 5, 9].map((l) => { lap = l; return stagePrize(); }).join()`)) === '50,60,90,100,100'); await ev(`lap = 0`);
+  const grown = await ev(`[0, 2999, 3000, 7499, 7500].map((b) => { best = b; const m = {}; for (let i = 0; i < 80; i++) makeWeekly('week' + i).goals.forEach((g) => { (m[g.k] = m[g.k] || new Set()).add(g.n + '/' + g.reward); }); return Object.keys(m).sort().map((k) => k + ' ' + [...m[k]].sort().join(' ')).join('; '); })`);
+  t.check('weekly: the goals grow with your best score, for the same prize', grown[0] === grown[1] && grown[2] === grown[3] && /bosses 3\/400 4\/400 5\/400/.test(grown[0]) && /bosses 12\/400 15\/400 9\/400/.test(grown[2]) && /bosses 15\/400 20\/400 25\/400/.test(grown[4]) && /missions 24\/400 32\/400 40\/400/.test(grown[4]) && /dodged 1000\/300 600\/300 800\/300/.test(grown[4]) && /runs 15\/300 20\/300 25\/300/.test(grown[4]), grown);
+  t.check('weekly: the goals already set for this week do not change', await ev(`(() => { const a = JSON.stringify(loadWeekly()); best = 99999; return JSON.stringify(loadWeekly()) === a; })()`));
 
   /* ---- bonus stages: their rules, played by hand and at random (the loop is stopped, so nothing depends on the timing) ---- */
   {
@@ -530,7 +546,7 @@ try {
   }
 
   /* ---- statistics + shop ---- */
-  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:1500, runs:42, timeSec:5430, jumps:812}))`);
+  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:1500, runs:42, timeSec:5430, jumps:812}))`); await even();
   await click('ach-btn'); await ev(`document.querySelector('[data-atab=stats]').click()`); await sleep(150);
   const stx = await ev(`document.getElementById('ach-body').textContent`);
   t.check('stats: the statistics tab shows runs, play time and jumps', /Partidas jugadas42/.test(stx) && /1 h 30 min/.test(stx) && /Saltos812/.test(stx), stx.slice(0, 160));
@@ -555,7 +571,7 @@ try {
     const d = g.getImageData(50 * k, (__dp.GROUND - 50) * k, 50 * k, 50 * k).data; let n = 0;
     for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 76) < 4 && Math.abs(d[i + 1] - 175) < 4 && Math.abs(d[i + 2] - 80) < 4) n++;
     return n; })()`);
-  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:400}))`);
+  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:400}))`); await even();
   await click('play'); await sleep(400);
   const greenBefore = await greenOnPlayer();
   await click('pause-btn'); await click('home'); await sleep(150);
@@ -575,7 +591,7 @@ try {
     const d = g.getImageData(40 * k, (__dp.GROUND - 200) * k, 80 * k, 200 * k).data; let n = 0;
     for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 229) < 4 && Math.abs(d[i + 1] - 57) < 4 && Math.abs(d[i + 2] - 53) < 4) n++;
     return n; })()`);
-  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:400}))`);
+  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:400}))`); await even();
   await click('play'); await sleep(400);
   const capBefore = await capRed();
   await click('pause-btn'); await click('home'); await sleep(150);
@@ -604,7 +620,7 @@ try {
   await fresh(`localStorage.setItem('dp-best','600'); localStorage.setItem('dp-stats', JSON.stringify({jumps:199}))`);
   t.check('already-earned achievements are marked silently on load', (await ev(`!!__dp.ach.s500`)) && (await ev('__dp.achShow.t')) === 0 && (await ev('__dp.newAch.length')) === 0);
   await startRun();
-  t.check('the 200th jump earns "Saltarín" with an on-screen banner', (await ev(`!!__dp.ach.jumps200`)) && (await ev('__dp.achShow.text')) === 'Saltarín');
+  t.check('the 200th jump earns "Saltarín" with an on-screen banner', (await ev(`!!__dp.ach.jumps200`)) && (await ev('__dp.achShow.text')) === 'Saltarín +25');
 
   /* ---- music (procedural chiptune; autoplay is allowed by the test browser flags) ---- */
   await fresh();
@@ -894,12 +910,13 @@ try {
     const { finalizeEvent } = await import('nostr-tools');
     const other = apiClient(base, { ip: '9.9.9.9' });
     relay.events.push(finalizeEvent({ kind: 0, created_at: 1, tags: [], content: JSON.stringify({ name: '<img src=x>Bo', picture: 'https://example.com/p.png' }) }, other.user));
-    await other.login(); await other.submit({ animal: 'dino', gear: 'boots', score: 30 });
+    await other.login(); await other.submit({ animal: 'dino', gear: 'boots', upg: true, score: 30 });
     await ev(`document.querySelector('[data-period=all]').click()`); await sleep(700);
     t.check('ranking: names from profiles are plain text', /<img src=x>Bo/.test(await text('rank-body')) && (await ev(`document.querySelectorAll('#rank-body img:not(.avatar)').length`)) === 0);
     t.check('ranking: "Histórico" has no countdown', !/Se reinicia/.test(await text('rank-body')));
     t.check('ranking: a score made with gear shows its icon, a * and the legend', (await ev(`document.querySelectorAll('#rank-body tr.boosted td.ico canvas.gear').length`)) === 1
       && /30 \*/.test(await ev(`document.querySelector('#rank-body tr.boosted').textContent`)) && /Con accesorio potenciador/.test(await text('rank-body')));
+    t.check('ranking: ...and one made with upgrades, a + and its legend; yours, without them, does not', /30 \* \+/.test(await ev(`document.querySelector('#rank-body tr.boosted').textContent`)) && /\+ Con mejoras/.test(await text('rank-body')) && !/\+/.test(await ev(`document.querySelector('#rank-body tr.me').textContent`)));
     t.check('ranking: pictures are only asked to our own server', await ev(`performance.getEntriesByType('resource').every((r) => new URL(r.name).origin === location.origin)`));
     await other.post('/api/delete', {});
   }
@@ -1325,7 +1342,7 @@ try {
   await ev(`__dp.startMaze()`); await calm();
   const bonus0 = await ev(`__dp.stats.bonus`), pt0 = await ev(`(() => { const m = __dp.maze; const up = m.open[4][1]; m.food.forEach((r) => r.fill(null)); m.food[up ? 4 : 6][1] = 'crumb'; m.left = 1; return m.pts; })()`);
   await key(way); await ev(`__dp.maze.turns = [__dp.maze.open[4][1] ? [0, -1] : [0, 1]]`);
-  t.check('maze: eating everything clears it (+250, 25 coins, "Explorador")', (await chrome.waitFor(`__dp.maze && __dp.maze.end === 'clear'`, 4000, 20)) && (await ev(`__dp.maze.pts`)) === pt0 + 255 && (await ev(`__dp.stats.bonus`)) === bonus0 + 25 && (await ev(`!!__dp.ach.maze`)));
+  t.check('maze: eating everything clears it (+250, 60 coins in the second lap, "Explorador")', (await chrome.waitFor(`__dp.maze && __dp.maze.end === 'clear'`, 4000, 20)) && (await ev(`__dp.maze.pts`)) === pt0 + 255 && (await ev(`__dp.stats.bonus`)) === bonus0 + 60 && (await ev(`!!__dp.ach.maze`)));
   await ev(`__dp.startMaze()`); await calm(); await ev(`__dp.maze.t = 3`);
   t.check('maze: it also ends when the time is up', await chrome.waitFor(`__dp.maze && __dp.maze.end === 'time'`, 3000, 20));
   for (const [w, h] of [[1000, 560], [640, 360], [568, 320]]) {
@@ -1390,7 +1407,7 @@ try {
   await ev(`${empty}; maze.me.y = 1; maze.top = 1; window.__b = stats.bonus`); await key('ArrowUp');
   t.check('crossing: reaching the top moves on to the next stretch, where you stand', (await chrome.waitFor(`maze.step === 1`, 3000, 10)) && (await at()) === '9,8' && (await ev(`maze.pts`)) === 60, [await at(), await ev(`maze.pts`)]);
   await ev(`maze.step = 2; maze.me.y = 1; maze.top = 1`); await key('ArrowUp');
-  t.check('crossing: the last one clears it (+250, 25 coins, "Peatón")', (await chrome.waitFor(`maze && maze.end === 'clear'`, 3000, 10)) && (await ev(`maze.pts`)) === 370 && (await ev(`stats.bonus - window.__b`)) === 25 && (await ev(`stats.crosses`)) === 1 && !!(await ev(`!!__dp.ach.cross`)));
+  t.check('crossing: the last one clears it (+250, 50 coins, "Peatón")', (await chrome.waitFor(`maze && maze.end === 'clear'`, 3000, 10)) && (await ev(`maze.pts`)) === 370 && (await ev(`stats.bonus - window.__b`)) === 50 && (await ev(`stats.crosses`)) === 1 && !!(await ev(`!!__dp.ach.cross`)));
   await ev(`${empty}; maze.t = 3`); t.check('crossing: it also ends when the time is up', await chrome.waitFor(`maze && maze.end === 'time'`, 3000, 10));
   // it looks right in every zone and fits
   for (const [w, h] of [[1000, 560], [640, 360], [568, 320]]) {
@@ -1478,7 +1495,7 @@ try {
     { const cells = []; for (let x = 7; x >= 0; x--) cells.push([x, 0]); for (let x = 0; x < 12; x++) cells.push([x, 1]); __line(cells, [1, 0]); } maze.turns = [[1, 0]]; __cell()`);
   t.check('chicks: coins too, and no more chicks than needed', (await ev(`coinsRun - window.__c`)) === 1 && (await ev(`maze.n === 19 && maze.out.length === 1`)));
   await ev(`__cell()`);
-  t.check('chicks: the last one clears it (+250, 25 coins, "Gallinero")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.chicks, !!__dp.ach.chicks].join()`)) === 'clear,280,25,1,true', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.chicks].join()`));
+  t.check('chicks: the last one clears it (+250, 50 coins, "Gallinero")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.chicks, !!__dp.ach.chicks].join()`)) === 'clear,280,50,1,true', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.chicks].join()`));
   await ev(`startChicks(); maze.intro = 0; maze.t = 0.5; updateMaze(1)`); t.check('chicks: it also ends when the time is up', (await ev(`maze.end`)) === 'time');
   await ev(`update = window.__up; maze.outro = 5`); await chrome.waitFor(`!maze`, 3000, 10);
   t.check('chicks: and the run goes on, protected', await ev(`state === 'running' && P.inv > 0 && obstacles.length === 0`));
@@ -1552,7 +1569,7 @@ try {
   await ev(`__set(); window.__c = coinsRun; maze.coins0 = [{ x: 7.5, y: 2 }, { x: 1, y: 2 }]; __go(30)`);
   t.check('climb: coins are taken on the way', (await ev(`[coinsRun - window.__c, maze.coins, maze.coins0.length].join()`)) === '1,1,1');
   await ev(`delete ach.climb; stats.climbs = 0; __set({ y: 70, kind: 'goal', w: 15 }); window.__b = stats.bonus; Object.assign(maze.me, { y: 69 }); maze.top = 69; maze.cam = 65; maze.lava = 60; __go(60)`);
-  t.check('climb: the top clears it (+250, 25 coins, "Escalador")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.climbs, !!__dp.ach.climb, maze.me.y].join()`)) === 'clear,256,25,1,true,70', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.climbs, maze.me.y].join()`));
+  t.check('climb: the top clears it (+250, 50 coins, "Escalador")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.climbs, !!__dp.ach.climb, maze.me.y].join()`)) === 'clear,256,50,1,true,70', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.climbs, maze.me.y].join()`));
   await ev(`__set(); maze.t = 0.5; updateMaze(1)`); t.check('climb: it also ends when the time is up', (await ev(`maze.end`)) === 'time');
   // whole climbs, with a player that goes for the next platform within reach
   const bots = await ev(`(() => { const out = []; for (let s = 0; s < 40; s++) { runSeed = s; lap = s % 5; startClimb(); maze.intro = 0; const e = maze.me; let to = null, n = 0; while (!maze.outro && n++ < 2500) { if (e.sq > 7 || !to) { const h = e.vy * e.vy / 2 / CL_G; to = maze.plats.filter((p) => p.main && p.y > e.y + 0.3 && p.y < e.y + h - 0.05 && !(p.gone > 40) && Math.abs(clX(p) - e.x) < CL_SPEED * (e.vy / CL_G + Math.sqrt(2 * (h - p.y + e.y) / CL_G)) + p.w / 2).pop() || maze.plats.filter((p) => p.main && p.y <= e.y + 0.1).pop(); } const d = clX(to) - e.x; maze.dir = Math.abs(d) < 0.15 ? 0 : Math.sign(d); updateMaze(1); } if (maze.end !== 'clear' || maze.lives < 3 || maze.pts > 1000) out.push([s, maze.end, maze.top, maze.pts]); } lap = 0; return out; })()`);
@@ -1626,7 +1643,7 @@ try {
   await ev(`__dig([], { [DG_COLS + 8]: 'coin', [2 * DG_COLS + 8]: 'bone', [3 * DG_COLS + 8]: 'bone' }); window.__c = coinsRun; maze.dir = [0, 1]; __go(42)`);
   t.check('dig: coins (10 points) and fossils (25) are taken on the way', (await ev(`[maze.pts, maze.n, coinsRun - window.__c, maze.coins, Object.keys(maze.food).length].join()`)) === '35,1,1,1,1', await ev(`[maze.pts, maze.n, maze.coins].join()`));
   await ev(`delete ach.dig; stats.digs = 0; __dig([], { [DG_COLS + 8]: 'bone' }); maze.n = 13; window.__b = stats.bonus; maze.dir = [0, 1]; __go(40)`);
-  t.check('dig: the last fossil clears it (+250, 25 coins, "Paleontólogo")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.digs, !!__dp.ach.dig].join()`)) === 'clear,275,25,1,true', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.digs].join()`));
+  t.check('dig: the last fossil clears it (+250, 50 coins, "Paleontólogo")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.digs, !!__dp.ach.dig].join()`)) === 'clear,275,50,1,true', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.digs].join()`));
   await ev(`__dig(); maze.t = 0.5; updateMaze(1)`); t.check('dig: it also ends when the time is up', (await ev(`maze.end`)) === 'time');
   // whole digs, with a player that goes for the nearest fossil and keeps clear of rocks and moles
   const bots = await ev(`(() => { const out = [], s0 = runSeed, K = (x, y) => y * DG_COLS + x;
@@ -1697,7 +1714,7 @@ try {
   t.check('eggs: each thing falls at its time, rocks from above the picture', await ev(`maze.air.length === 2 && maze.list.length === 1 && maze.air[0].y > EG_TOP + 1 && maze.air[1].y < EG_TOP && maze.air[1].y > EG_TOP - 0.3`));
   // the end, the clock
   await ev(`delete ach.eggs; stats.eggs = 0; __rain(); maze.n = 20; maze.held = 4; maze.me.x = 2; maze.dir = -1; window.__b = stats.bonus; __go(20)`);
-  t.check('eggs: 24 in the nests clear it (+250, 25 coins, "Granjero")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.eggs, !!__dp.ach.eggs, maze.right].join()`)) === 'clear,310,25,1,true,0', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.eggs, maze.right].join()`));
+  t.check('eggs: 24 in the nests clear it (+250, 50 coins, "Granjero")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.eggs, !!__dp.ach.eggs, maze.right].join()`)) === 'clear,310,50,1,true,0', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.eggs, maze.right].join()`));
   await ev(`__rain(); maze.t = 0.5; updateMaze(1)`); t.check('eggs: it also ends when the time is up', (await ev(`maze.end`)) === 'time');
   // whole rains, with a player that goes for the next egg, steps aside from rocks and empties the basket at 6
   const bots = await ev(`(() => { const out = [], s0 = runSeed; for (let s = 0; s < 40; s++) { runSeed = s; lap = s % 5; startEggs(); maze.intro = 0; const e = maze.me; let to = 8.5, n = 0;
@@ -1763,7 +1780,7 @@ try {
   t.check('pairs: holding the key down does not turn anything over again', await ev(`(() => { __new(); const [, b] = __miss(); maze.cur = b; document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', repeat: true, bubbles: true, cancelable: true })); return maze.open.length === 2 && maze.miss === 0; })()`));
   // the end
   await ev(`delete ach.memo; stats.memos = 0; __new(); window.__b = stats.bonus; for (let i = 0; i < 8; i++) __two().forEach(mmFlip)`);
-  t.check('pairs: all of them clear it (+250, 25 coins, "Buena memoria")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.memos, !!__dp.ach.memo, maze.coins].join()`)) === 'clear,650,25,1,true,8', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.memos, maze.coins].join()`));
+  t.check('pairs: all of them clear it (+250, 50 coins, "Buena memoria")', (await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.memos, !!__dp.ach.memo, maze.coins].join()`)) === 'clear,650,50,1,true,8', await ev(`[maze.end, maze.pts, stats.bonus - window.__b, stats.memos, maze.coins].join()`));
   await ev(`__new(); maze.t = 0.5; updateMaze(1)`); t.check('pairs: only the clock ends it, not the run', (await ev(`maze.end + state`)) === 'timerunning' && (await ev(`(() => { __new(); for (let i = 0; i < 20; i++) { __miss(); __go(MM_LOOK); } return maze.end === '' && maze.miss === 20; })()`)));
   await ev(`startMemo(); maze.intro = 0; endMaze('time'); update = window.__up; maze.outro = 5`); await chrome.waitFor(`!maze`, 3000, 10);
   t.check('pairs: and the run goes on, protected', await ev(`state === 'running' && P.inv > 0 && obstacles.length === 0`));
@@ -2173,7 +2190,7 @@ try {
   t.check('font: "/" has its own glyph', await ev(`!!FONT['/']`));
 
   /* ---- upgrades: bought level by level, for every run ---- */
-  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({ coins: 5000 }))`);
+  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({ coins: 5000 }))`); await even();
   await click('shop-btn'); await ev(`document.querySelector('[data-stab=upg]').click()`);
   const upgTxt = await ev(`document.getElementById('shop-body').textContent`);
   t.check('upgrades: tab lists the three upgrades at level 0', ['Imán duradero', 'Más potenciadores', 'Fiebre del oro'].every((n) => upgTxt.includes(n)) && (upgTxt.match(/Nivel 0 \/ 5/g) || []).length === 3, upgTxt);
@@ -2194,7 +2211,7 @@ try {
   await ev(`clearInterval(window.__clr)`);
 
   /* ---- gear: shop accessories with small powers ---- */
-  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({ coins: 3000 }))`);
+  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({ coins: 3000 }))`); await even();
   await click('shop-btn'); await ev(`document.querySelector('[data-stab=gear]').click()`);
   const gearTxt = await ev(`document.getElementById('shop-body').textContent`);
   t.check('gear: tab lists the four accessories with their powers', ['Botas con muelles', 'Bufanda magnética', 'Collar de la suerte', 'Gafas de aviador'].every((n) => gearTxt.includes(n)) && /15% más alto/.test(gearTxt), gearTxt);

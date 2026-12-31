@@ -8,7 +8,7 @@
 // Only the clock can end it. From the second lap there is one more pair and two cards swap places after every other miss; from the third, after every miss.
 // maze.cards: { f: animal, k: 0 face down to 1 face up (what is drawn), done }. maze.open: the ones turned over; maze.wait: frames until a miss goes back.
 const MM_PAIRS = [[8, 2], [9, 3]];                       // pairs and rows: in the first lap, and later
-const MM_PAIR = 40;                                      // points per pair, besides its coin (all of them pay like the others: MZ_CLEAR, MZ_PRIZE)
+const MM_PAIR = 40;                                      // points per pair, besides its coin (all of them pay like the others: MZ_CLEAR, stagePrize)
 const MM_PEEK = 130, MM_LOOK = 50, MM_SWAP = 45, MM_TURN = 8;   // frames: seeing them all, seeing a miss, two swapping, turning a card over
 const MM_COLORS = ['#e8596f', '#f0a23a', '#f2d24a', '#5fbf5a', '#3fb8b0', '#4a90e2', '#8f6be0', '#e07ac0', '#9aa4b8'];
 
@@ -43,7 +43,7 @@ function mmFlip(i) {                                     // the player turns car
   mzScore(MM_PAIR + COIN_POINTS); earnCoins(coinValue({})); maze.coins++; haptic(20);
   maze.pops.push({ text: '+' + (MM_PAIR + COIN_POINTS), color: '#ffd23f', x: i % mmCols(), y: (i / mmCols()) | 0, t: 50 });
   if (maze.found < maze.pairs) return sfx.coin();
-  mzScore(MZ_CLEAR); stats.bonus += MZ_PRIZE; stats.memos = (stats.memos || 0) + 1;
+  mzScore(MZ_CLEAR); stats.bonus += stagePrize(); stats.memos = (stats.memos || 0) + 1;
   endMaze('clear');
 }
 function mmMove(dx, dy) {                                // arrow keys: the frame goes from card to card, and round the edges

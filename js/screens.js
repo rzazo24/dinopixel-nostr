@@ -59,7 +59,7 @@ const HELP = {
       '<em>Combo:</em> esquiva obstáculos seguidos sin recibir un golpe; con 10 todo puntúa <em>x2</em> y con 25, <em>x3</em>.',
       'Las <em>monedas doradas</em> valen 2, pero están en sitios con riesgo: justo encima de un pájaro o muy altas sobre un cactus.',
       'Cada partida trae <em>3 misiones</em> (míralas en la pausa) que dan monedas al cumplirlas.',
-      'Cada semana hay <em>3 retos semanales</em> (botón <em>Reto</em> del menú) que suman todas tus partidas de la semana y dan 300–400 monedas.',
+      'Cada semana hay <em>3 retos semanales</em> (botón <em>Reto</em> del menú) que suman todas tus partidas de la semana y dan 300–400 monedas; los objetivos crecen con tu récord. Los <em>logros</em> también dan monedas.',
       'Un <em>fantasma</em> de tu animal corre donde acaba tu récord: si lo adelantas, ¡nuevo récord!',
       'Al terminar una partida, <em>Retar a un amigo</em> manda un enlace con tu puntuación: tu amigo corre el <em>mismo recorrido</em> con tu silueta marcando dónde acabaste. Los duelos no entran en el ranking. Con <em>Publicar en Nostr</em> retas a todo el mundo: ves la nota antes de firmarla.',
       'Al final de cada zona llega un <em>jefe</em>: una oleada de su obstáculo móvil (tormenta de arena, avalancha, hora punta...). Llega a la zona siguiente para superarlo: <em>+100 puntos</em>.',
@@ -93,7 +93,7 @@ const HELP = {
       '<em>Combo:</em> dodge obstacles in a row without a hit; at 10 everything scores <em>x2</em>, and at 25 <em>x3</em>.',
       '<em>Gold coins</em> are worth 2, but they sit in risky spots: right above a bird or high over a cactus.',
       'Every run brings <em>3 missions</em> (see them in the pause menu) that pay coins when done.',
-      'Every week there are <em>3 weekly challenges</em> (<em>Daily</em> button in the menu) that add up all your runs of the week and give 300–400 coins.',
+      'Every week there are <em>3 weekly challenges</em> (<em>Daily</em> button in the menu) that add up all your runs of the week and give 300–400 coins; the goals grow with your best score. <em>Achievements</em> give coins too.',
       'A <em>ghost</em> of your animal runs where your record ends: overtake it for a new record!',
       'After a run, <em>Challenge a friend</em> sends a link with your score: your friend runs the <em>same course</em>, with your silhouette marking where you ended. Duels do not enter the ranking. <em>Post on Nostr</em> challenges everybody: you see the note before signing it.',
       'At the end of each zone a <em>boss</em> arrives: a wave of its moving obstacle (sandstorm, avalanche, rush hour...). Reach the next zone to beat it: <em>+100 points</em>.',
@@ -180,7 +180,7 @@ function renderStats() {
     [L('Partidas jugadas', 'Runs played'), num(stats.runs)], [L('Tiempo jugado', 'Time played'), fmtTime(stats.timeSec)], [L('Mejor puntuación', 'Best score'), num(best)],
     [L('Saltos', 'Jumps'), num(stats.jumps)], [L('Obstáculos esquivados', 'Obstacles dodged'), num(stats.dodged)], [L('Pájaros esquivados', 'Birds dodged'), num(stats.birds)],
     [L('Monedas recogidas', 'Coins collected'), num(stats.coins)], [L('Monedas gastadas', 'Coins spent'), num(stats.spent)],
-    [L('Monedas de premios', 'Prize coins'), num(stats.bonus)], [L('Retos diarios completados', 'Daily challenges done'), num(stats.dailyDone)], [L('Retos semanales completados', 'Weekly challenges done'), num(stats.weeklyDone || 0)], [L('Racha de retos', 'Challenge streak'), num(stats.dailyStreak) + (stats.dailyStreak === 1 ? L(' día', ' day') : L(' días', ' days'))],
+    [L('Monedas de premios', 'Prize coins'), num(stats.bonus + achCoins(ach))], [L('Retos diarios completados', 'Daily challenges done'), num(stats.dailyDone)], [L('Retos semanales completados', 'Weekly challenges done'), num(stats.weeklyDone || 0)], [L('Racha de retos', 'Challenge streak'), num(stats.dailyStreak) + (stats.dailyStreak === 1 ? L(' día', ' day') : L(' días', ' days'))],
     [L('Misiones completadas', 'Missions done'), num(stats.missions || 0)], [L('Jefes de zona superados', 'Zone bosses beaten'), num(stats.bosses || 0)], [L('Laberintos completados', 'Mazes cleared'), num(stats.mazes || 0)], [L('Cruces completados', 'Crossings cleared'), num(stats.crosses || 0)], [L('Filas de pollitos completas', 'Lines of chicks completed'), num(stats.chicks || 0)], [L('Subidas completadas', 'Climbs completed'), num(stats.climbs || 0)], [L('Excavaciones completadas', 'Digs completed'), num(stats.digs || 0)], [L('Lluvias de huevos completadas', 'Rains of eggs completed'), num(stats.eggs || 0)], [L('Fases de parejas completadas', 'Pairs stages completed'), num(stats.memos || 0)], [L('Duelos ganados', 'Duels won'), num(stats.duels || 0)], [L('Mejor combo', 'Best combo'), num(stats.bestCombo || 0)], [L('Vuelta más alta', 'Highest lap'), num(stats.bestLap || 1)],
     [L('Logros', 'Achievements'), done + '/' + ACH.length], [L('Animales', 'Animals'), ANIMALS.filter(unlocked).length + '/' + ANIMALS.length],
   ];
@@ -215,7 +215,7 @@ function renderAch() {
     const txt = document.createElement('p');
     const em = document.createElement('em'); em.textContent = a.name;
     const prog = document.createElement('span'); prog.className = 'req';
-    prog.textContent = got ? L('Conseguido', 'Earned') : v + ' / ' + a.goal;
+    prog.textContent = (got ? L('Conseguido', 'Earned') : v + ' / ' + a.goal) + ' - ' + achPrize(a.id) + L(' monedas', ' coins');
     txt.append(em, document.createElement('br'), a.desc, document.createElement('br'), prog);
     row.append(ic, txt);
     if (!got && a.goal > 1) {                         // progress bar

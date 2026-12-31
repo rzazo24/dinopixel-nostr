@@ -30,7 +30,7 @@ function submitRun() {
   if (sc < 20 || !runToken) return;                 // trivial runs and runs without a server token are not ranked
   if (runMode === 'zen') return;                   // zen runs are never ranked
   if (duel) return;                                // nor duels: their course is known and can be practised
-  const run = { animal: animal.id, gear, hard: runMode === 'hard', score: sc, t: runToken };
+  const run = { animal: animal.id, gear, hard: runMode === 'hard', upg: UPGRADES.some((u) => upg[u.id] > 0), score: sc, t: runToken };
   runToken = null;
   if (!account) {
     if (!pendingRun || run.score > pendingRun.score) pendingRun = run;
@@ -135,8 +135,8 @@ function renderRank(d) {
     return;
   }
   const tbl = document.createElement('table'); tbl.className = 'lb';
-  let boosted = false, anyHard = false;
-  const add = ({ r: rk, n, p, s: sc, me, a: aid, g: gid, h: hard }) => {
+  let boosted = false, anyHard = false, anyUpg = false;
+  const add = ({ r: rk, n, p, s: sc, me, a: aid, g: gid, h: hard, u: up }) => {
     const tr = tbl.insertRow(); if (me) tr.className = 'me';
     tr.insertCell().textContent = '#' + rk;
     const ic = tr.insertCell(); ic.className = 'ico';
@@ -147,7 +147,7 @@ function renderRank(d) {
     const who = tr.insertCell(); who.className = 'who';
     if (p) who.append(avatar(p, 18));
     who.append(n);                                   // as text: names are never interpreted as HTML
-    const nc = tr.insertCell(); nc.textContent = sc + (gr ? ' *' : '');   // * = made with a power-up accessory (legend below)
+    const nc = tr.insertCell(); nc.textContent = sc + (gr ? ' *' : '') + (up ? ' +' : ''); if (up) anyUpg = true;   // * = made with a power-up accessory, + = with upgrades (legend below)
     if (gr) { tr.classList.add('boosted'); boosted = true; }
     if (hard) { const b = document.createElement('span'); b.className = 'hard'; b.textContent = L('DIF', 'HARD'); b.title = L('Modo difícil', 'Hard mode'); nc.prepend(b); anyHard = true; }
   };
@@ -159,6 +159,7 @@ function renderRank(d) {
   const foot = document.createElement('p'); foot.className = 'note';
   foot.textContent = d.total + (d.total === 1 ? L(' jugador', ' player') : L(' jugadores', ' players')) + (d.endsAt ? L(' - Se reinicia en ', ' - Resets in ') + countdown(d.endsAt) : '');
   if (anyHard) foot.textContent = L('DIF = modo difícil - ', 'HARD = hard mode - ') + foot.textContent;
+  if (anyUpg) foot.textContent = L('+ Con mejoras - ', '+ With upgrades - ') + foot.textContent;
   if (boosted) foot.textContent = L('* Con accesorio potenciador - ', '* With a power-up accessory - ') + foot.textContent;
   rankBody.append(tbl, foot);
 }

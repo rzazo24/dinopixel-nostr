@@ -84,6 +84,7 @@ try {
   let g = (await ana.get('/api/ranking?board=all&period=all')).body;
   t.check('ranking: sorted, with the player marked and located', g.rows.map((r) => r.s).join() === '80,70' && g.rows[1].me && !g.rows[0].me && g.me.r === 2 && g.total === 2, g);
   t.check('ranking: animal, gear and hard mode of each record', g.rows[0].a === 'dino' && g.rows[0].g === 'boots' && !g.rows[0].h && g.rows[1].a === 'cat' && g.rows[1].h && g.rows[1].g === null);
+  t.check('ranking: records made with upgrades are marked, the others are not', !g.rows[0].u && !g.rows[1].u && (await leo.submit({ animal: 'hedge', score: 25, upg: true })).status === 200 && (await ana.get('/api/ranking?board=hedge')).body.rows[0].u === true && (await leo.submit({ animal: 'hedge', score: 26, upg: 'yes' })).status === 200 && (await ana.get('/api/ranking?board=hedge')).body.rows[0].u === false);
   t.check('ranking: visitors see it too, without a "me"', (await anon.get('/api/ranking')).body.me === null);
   t.check('ranking: each animal has its own board', (await ana.get('/api/ranking?board=dog&period=all')).body.rows[0].s === 45 && (await ana.get('/api/ranking?board=fox')).body.total === 0);
   const wk = (await ana.get('/api/ranking?board=all&period=week')).body;

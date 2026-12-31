@@ -9,7 +9,7 @@
 const DG_COLS = 17, DG_ROWS = 9, DG_GOAL = 14, DG_LIVES = 3;   // the ground (row 0 is the surface, already open); fossils to find
 const DG_DIG = 0.055, DG_WALK = 0.12;                    // cells per frame, through earth and along a tunnel
 const DG_SHAKE = 42, DG_FALL = 0.15, DG_SAFE = 70;       // frames a rock shakes; cells per frame it falls; frames of protection after a hit
-const DG_BONE = 25, DG_SQUASH = 50;                      // points per fossil, and for a mole under a rock (finding them all pays like the others: MZ_CLEAR, MZ_PRIZE)
+const DG_BONE = 25, DG_SQUASH = 50;                      // points per fossil, and for a mole under a rock (finding them all pays like the others: MZ_CLEAR, stagePrize)
 const DG_MOLE = 0.06, DG_WARN = 80;                      // from the second lap a mole crosses digging, announced at the edge
 
 function makeDig(r, hard) {                              // rocks never touch (not even at the corners), so there is a way to every cell
@@ -55,7 +55,7 @@ function dgLand() {                                      // on a cell: what was 
   if (f === 'coin') { mzScore(COIN_POINTS); earnCoins(coinValue({})); maze.coins++; mzPop('+' + COIN_POINTS, '#ffd23f'); sfx.coin(); return; }
   maze.n++; mzScore(DG_BONE); mzPop('+' + DG_BONE, '#f4ead0'); beep(400 + maze.n * 30, 800 + maze.n * 30, 0.08, 'square', 0.04); haptic(15);
   if (maze.n < DG_GOAL) return;
-  mzScore(MZ_CLEAR); stats.bonus += MZ_PRIZE; stats.digs = (stats.digs || 0) + 1;
+  mzScore(MZ_CLEAR); stats.bonus += stagePrize(); stats.digs = (stats.digs || 0) + 1;
   endMaze('clear');
 }
 function dgMove(dt) {

@@ -125,13 +125,13 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
       const seconds = (now() - tok.ts) / 1000;
       if (score > R.MAX_RATE * seconds + R.SLACK) return [422, { error: 'too_fast' }];
       if (limited('score:' + pk, 60) || limited('scoreip:' + ipOf(req), 150)) return [429, { error: 'rate' }];
-      const gear = R.GEAR.includes(b.gear) ? b.gear : null, hard = b.hard === true ? 1 : 0;
+      const gear = R.GEAR.includes(b.gear) ? b.gear : null, hard = b.hard === true ? 1 : 0, upg = b.upg === true ? 1 : 0;
       const wk = R.weekInfo(now());
       const fresh = db.tx(() => {
         if (!spend(tok.nonce, R.RUN_TTL_MS)) return false;
-        const best = (period, board) => db.run(`INSERT INTO scores (period, board, pubkey, score, animal, gear, hard, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT (period, board, pubkey) DO UPDATE SET score = excluded.score, animal = excluded.animal, gear = excluded.gear, hard = excluded.hard, at = excluded.at
-          WHERE excluded.score > scores.score`, period, board, pk, score, animal, gear, hard, now()) === 1;
+        const best = (period, board) => db.run(`INSERT INTO scores (period, board, pubkey, score, animal, gear, hard, upg, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (period, board, pubkey) DO UPDATE SET score = excluded.score, animal = excluded.animal, gear = excluded.gear, hard = excluded.hard, upg = excluded.upg, at = excluded.at
+          WHERE excluded.score > scores.score`, period, board, pk, score, animal, gear, hard, upg, now()) === 1;
         best('all', 'all'); best(wk.id, 'all'); best(wk.id, animal);
         if (best('all', animal)) nostr.queueScore(pk, { animal, score, hard, seconds: Math.round(seconds) });
         return true;
@@ -148,7 +148,7 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
       if (!R.validBoard(board)) return [400, { error: 'board' }];
       const me = session(req)?.pubkey, wk = R.weekInfo(now()), period = weekly ? wk.id : 'all';
       const sql = 'SELECT s.*, p.name, p.picture FROM scores s LEFT JOIN players p ON p.pubkey = s.pubkey WHERE s.period = ? AND s.board = ?';
-      const row = (x, r) => ({ r, pk: x.pubkey, n: R.nameOf(x.pubkey, x.name), p: x.picture, s: x.score, me: x.pubkey === me, a: x.animal, g: x.gear, h: !!x.hard });
+      const row = (x, r) => ({ r, pk: x.pubkey, n: R.nameOf(x.pubkey, x.name), p: x.picture, s: x.score, me: x.pubkey === me, a: x.animal, g: x.gear, h: !!x.hard, u: !!x.upg });
       const rows = db.all(sql + ' ORDER BY s.score DESC, s.at LIMIT ?', period, board, R.TOP).map((x, i) => row(x, i + 1));
       const at = me && standing(period, board, me);
       return [200, { board, period: weekly ? 'week' : 'all', total: db.get('SELECT count(*) n FROM scores WHERE period = ? AND board = ?', period, board).n, rows,

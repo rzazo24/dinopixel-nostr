@@ -24,7 +24,8 @@ const MZ_COLS = 21, MZ_ROWS = 11;                        // odd: corridors on od
 const MZ_TIME = 2400, MZ_INTRO = 150, MZ_OUTRO = 130, MZ_SCARE = 420;   // frames: 40 s to play, 7 s of scared birds
 const MZ_EVERY = 120;                                    // seconds of running (the maze itself does not count) between two mazes
 const MZ_SPEED = 0.1, MZ_BIRD = 0.06, MZ_BIRD_MAX = 0.08;   // cells per frame; birds get a little faster every lap
-const MZ_CRUMB = 5, MZ_CATCH = 50, MZ_CLEAR = 250, MZ_PRIZE = 25;   // points per crumb / bird / whole maze (it stays under a zone), and coins for clearing it
+const MZ_CRUMB = 5, MZ_CATCH = 50, MZ_CLEAR = 250;   // points per crumb / bird / whole maze (it stays under a zone)
+const stagePrize = () => Math.min(100, 50 + 10 * lap);   // coins for clearing any of the stages: a little more every lap
 const EXTRAS_ON = !/[?&]extras=off/.test(location.search);   // (tests of other things jump over the scores where mazes and events come up)
 const MZ_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -93,7 +94,7 @@ function mazeEat(x, y) {
   else if (f === 'star') { maze.scare = MZ_SCARE; sfx.power(); haptic(30); maze.birds.forEach((b) => { if (b.dx || b.dy) { mzTurn(b); b.last = [b.dx, b.dy]; } }); }   // (and on they go that way, not back again)
   else { mzScore(MZ_CRUMB); beep(maze.left % 2 ? 520 : 620, 560, 0.03, 'square', 0.02); }
   if (!maze.left) {
-    mzScore(MZ_CLEAR); stats.bonus += MZ_PRIZE; stats.mazes = (stats.mazes || 0) + 1;
+    mzScore(MZ_CLEAR); stats.bonus += stagePrize(); stats.mazes = (stats.mazes || 0) + 1;
     endMaze('clear');
   }
 }
@@ -251,7 +252,7 @@ function stageHud(how, ends) {                           // score, clock, the no
     ? [{ t: L('Fase especial!', 'Bonus stage!'), s: 2, gap: 2 }, { t: STAGE_NAMES[maze.kind], s: 4, c: '#ffd23f', gap: 6 }, ...how]
     : [{ t: ends[maze.end] || L('Tiempo!', 'Time is up!'), s: 4, c: '#ffd23f', gap: 6 },
       { t: '+' + maze.pts + L(' puntos', ' points') + (maze.coins ? L(', monedas: ', ', coins: ') + maze.coins : ''), s: 2, gap: 2 },
-      ...(maze.end === 'clear' && runMode !== 'zen' ? [{ t: L('Premio: +', 'Prize: +') + MZ_PRIZE + L(' monedas', ' coins'), s: 2, c: '#9be564', gap: 2 }] : []),
+      ...(maze.end === 'clear' && runMode !== 'zen' ? [{ t: L('Premio: +', 'Prize: +') + stagePrize() + L(' monedas', ' coins'), s: 2, c: '#9be564', gap: 2 }] : []),
       { t: L('La carrera sigue!', 'The run goes on!'), s: 2, c: '#9be564' }];
   ctx.fillStyle = 'rgba(10,10,30,.72)'; ctx.fillRect(0, 48, W, H - 48);
   stackLines(lines, H * 0.36, 54);

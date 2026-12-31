@@ -8,7 +8,7 @@
 // A hit costs a heart and sends you back to the last strip; without hearts the stage ends, not the run.
 const CR_COLS = 19, CR_ROWS = 9, CR_STEPS = 3;           // rows 0, 4 and 8 are safe strips; the top one is the next stretch's start
 const CR_HOP = 8, CR_SLIDE = 36;                         // frames a hop takes; and moving on to the next stretch
-const CR_ROW = 10, CR_ARRIVE = 50;                       // points per row reached and per stretch (clearing it pays like the maze: MZ_CLEAR, MZ_PRIZE)
+const CR_ROW = 10, CR_ARRIVE = 50;                       // points per row reached and per stretch (clearing it pays like the maze: MZ_CLEAR, stagePrize)
 const CR_LIVES = 3, CR_SAFE = 50;                        // hearts; and frames of protection after losing one
 const crLane = (y) => y % 4 !== 0;
 
@@ -53,7 +53,7 @@ function crLand() {                                      // on a cell: coin, new
   if (e.y > 0) return;
   mzScore(CR_ARRIVE); mzPop('+' + CR_ARRIVE, '#9be564');
   if (maze.step < CR_STEPS - 1) { maze.slide = CR_SLIDE; maze.want = null; sfx.mile(); haptic(20); return; }
-  mzScore(MZ_CLEAR); stats.bonus += MZ_PRIZE; stats.crosses = (stats.crosses || 0) + 1;
+  mzScore(MZ_CLEAR); stats.bonus += stagePrize(); stats.crosses = (stats.crosses || 0) + 1;
   endMaze('clear');
 }
 function crHurt() {

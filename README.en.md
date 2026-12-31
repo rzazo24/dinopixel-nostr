@@ -71,7 +71,7 @@ your combo. In a duel, its attacks are the same for both.
 
 **Bonus stages:** beating the second zone's boss (3000 points) clears the road and opens a **portal** that takes
 you into a minigame; when it is over you come back out of it and the run goes on where it was. Later another one comes after a boss, with at least 2 minutes of running between them. There are seven and they **take turns** (the first one is random). They last 40 seconds, clearing one gives
-**+250 points and 25 coins**, and if you get caught or time runs out, the run goes on and you keep what you got. In a duel they are the same for both.
+**+250 points and 50 coins** (10 more every lap, up to 100), and if you get caught or time runs out, the run goes on and you keep what you got. In a duel they are the same for both.
 
 - **Maze**: swipe (or use the arrow keys / WASD) through the corridors eating crumbs (5 points) and coins while birds chase you; a star scares them for 7
   seconds and lets you catch them (50 points each). It is generated on the spot, and from the second lap there is one more bird.
@@ -112,7 +112,7 @@ score (it costs its score divided by 10: cat 100, …, raccoon 1200), buy **colo
 300 each) or **hats** (Cap 150, Top hat 250, Cowboy 300, Santa 400, Crown 600). **Gear with powers** (one per animal): **Spring boots** (500, jump 15 % higher), **Magnet scarf** (400, the magnet
 lasts 10 s and reaches further), **Lucky collar** (600, coins after many more obstacles) and **Aviator goggles**
 (700, birds start further away and a red **!** at the edge warns they are coming). On the ranking (global and per
-animal), scores made with gear show its icon next to the animal and a **\***, in orange, with a legend below.
+animal), scores made with gear show its icon next to the animal and a **\***, in orange, with a legend below; those made with any upgrade bought, a **+**.
 Colors, hats and gear are bought once,
 work on every animal and you choose which one each animal wears; they show in the game and in the menu. Spending
 coins does not take away progress from the coin achievements.
@@ -127,7 +127,8 @@ start screen of a run. Prize coins can be spent, but they don't count for the co
 
 **Weekly challenges:** every week (Monday to Sunday) there are 3 challenges that add up all the runs of the week:
 collect 250–400 coins, dodge 30–50 birds or 300–500 obstacles, beat 3–5 bosses, play 15–25 runs or complete 6–10
-missions. Each one gives 300 or 400 coins. They show, with a progress bar, in the **Daily** button of the menu. Zen
+missions. Each one gives 300 or 400 coins. The goals grow with your best score when the week begins: above 3000 points, 9–15 bosses or 12–20
+missions; above 7500, 15–25 bosses, 24–40 missions or 750–1200 coins. They show, with a progress bar, in the **Daily** button of the menu. Zen
 runs don't count.
 
 **Record ghost:** a pale, see-through silhouette of your animal, labelled *RECORD*, runs ahead of you when you get
@@ -258,7 +259,8 @@ Records are saved per animal in the browser (`localStorage`).
 
 ## Achievements
 
-44 achievements with an on-screen notice when you earn them and an **Achievements** screen (menu button) with the
+44 achievements with an on-screen notice when you earn them, worth 25, 50 or 100 coins depending on how hard they are (also the ones you
+already had), and an **Achievements** screen (menu button) with the
 progress of each one. Among them: scores (500 to 7000), runs played, jumps, obstacles and birds dodged, coins (100
 and 1000), lasting 2 minutes, one per ability (cat's double jump, dog's shield, chicken's glide, penguin's slide, hedgehog's ball, kangaroo's bounce, rhino's charge, raccoon's double coins),
 1500 with every animal, unlocking all 13, reaching the top 3 of the ranking, being number 1 of the week, completing 7
@@ -400,7 +402,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v5';   // -> 'dinopixel-nostr-v6', ...
+const CACHE = 'dinopixel-nostr-v6';   // -> 'dinopixel-nostr-v7', ...
 ```
 
 Install notes:
