@@ -395,7 +395,7 @@ DevTools con la misma política de seguridad (CSP) que en producción. El juego 
 
 Al morir aparece el botón **Retar a un amigo** (en modo Zen, **Compartir**, sin duelo): abre el menú de compartir del móvil (o copia el texto y el enlace al
 portapapeles en escritorio). El enlace al juego muestra una vista previa con imagen en WhatsApp, Telegram y redes
-(`og-image.png`, generada a partir del propio juego).
+(`og-image.png`, generada con el propio juego: `node scripts/make-og.mjs`).
 
 El duelo va entero en el enlace, sin guardar nada en el servidor: `/?duel=<semilla>.<puntos>.<animal>.<n|h>.<nombre>`
 (`h` = modo difícil; el nombre es opcional). Cada obstáculo se sortea solo con la semilla y su número de orden, así que el

@@ -391,7 +391,7 @@ set `CHROME_BIN`.
 
 When you die a **Challenge a friend** button appears (in Zen mode, **Share**, without a duel): it opens the phone's share menu (or copies the text and link to the
 clipboard on desktop). The game link shows a preview with an image on WhatsApp, Telegram and social networks
-(`og-image.png`, made from the game itself).
+(`og-image.png`, made with the game itself: `node scripts/make-og.mjs`).
 
 The whole duel is in the link, with nothing stored on the server: `/?duel=<seed>.<score>.<animal>.<n|h>.<nickname>`
 (`h` = hard mode; the nickname is optional). Each obstacle is drawn from the seed and its position alone, so the course
