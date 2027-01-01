@@ -95,10 +95,11 @@ function chainCoins(run) {                               // the coins changed: q
   for (let h = have + 1; h <= want; h++) chainQ.push({ data: [h, animal.id, run ? Math.floor(score) : 0, Math.floor(Date.now() / 1000)], run });
   chainPump();
 }
-function chainCheck() {                                  // height of the first kept block that does not match, or 0
-  let prev = chain.prev;
-  for (const b of chain.blocks) {
-    const x = shaHex(blockHash(shaBlock(SHA_0, codes(prev)), blockText(b), b[4]));
+const blockRedo = (prev, b) => shaHex(blockHash(shaBlock(SHA_0, codes(prev)), blockText(b), b[4]));   // the hash its data gives now
+function chainCheck(c = chain) {                         // height of the first kept block that does not match, or 0
+  let prev = c.prev;
+  for (const b of c.blocks) {
+    const x = blockRedo(prev, b);
     if (x !== b[5] || !x.startsWith(BLOCK_ZEROS)) return b[0];
     prev = x;
   }
@@ -114,8 +115,10 @@ function drawBlock(x, y, s) {                            // the block being fill
 }
 
 /* ---------- the explorer: a tab inside Logros ---------- */
-// A row of cubes, the newest first after the one being filled, and the card of the chosen one. It only reads the chain.
+// A row of cubes, the newest first after the one being filled, and the card of the chosen one. It only reads the chain:
+// "What if I cheat?" changes the score of a block in a copy that is never saved, to see what breaks.
 let chainSel = 0;                                        // height of the chosen block
+const CHEAT = 1000;                                      // points added by the trick
 const blockEl = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k !== null)); return e; };
 function agoText(t) {                                    // seconds since 1970 -> "hace 5 min"
   const s = Math.max(0, Math.floor(Date.now() / 1000) - t), [n, u] = s < 60 ? [0, ''] : s < 3600 ? [s / 60, 'min'] : s < 86400 ? [s / 3600, 'h'] : [s / 86400, 'd'];
@@ -139,10 +142,10 @@ function cubeCanvas(kind, img, fill) {                   // kind: 'ok', 'bad', '
   return c;
 }
 const blockFace = (id, cell) => spriteCanvas(ANIMALS.find((a) => a.id === id).frames[0], cell);
-function blockCard(h, bad, go) {                         // everything about one block
-  const i = h - chain.base - 1, [, a, s, t, nonce, x] = chain.blocks[i], prev = i ? chain.blocks[i - 1][5] : chain.prev, broken = bad && h >= bad;
-  const jump = (to, icon, text) => { const b = blockEl('button', 'small', text); b.type = 'button'; b.dataset.go = icon; b.disabled = to <= chain.base || to > chainTip(); b.addEventListener('click', () => go(to)); return b; };
-  const hash = (v) => blockEl('span', 'hash', blockEl('b', '', v.slice(0, BLOCK_ZEROS.length)), v.slice(BLOCK_ZEROS.length));
+function blockCard(c, h, bad, cheat, go, trick) {        // everything about one block; cheat: height of the changed one, or 0
+  const i = h - c.base - 1, [, a, s, t, nonce, x] = c.blocks[i], prev = i ? c.blocks[i - 1][5] : c.prev, broken = bad && h >= bad;
+  const jump = (to, icon, text) => { const b = blockEl('button', 'small', text); b.type = 'button'; b.dataset.go = icon; b.disabled = to <= c.base || to > chainTip(); b.addEventListener('click', () => go(to)); return b; };
+  const hash = (v, cls = '') => blockEl('span', 'hash' + cls, blockEl('b', '', v.slice(0, BLOCK_ZEROS.length)), v.slice(BLOCK_ZEROS.length));
   const rows = [
     [L('Minado', 'Mined'), new Date(t * 1000).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' (' + agoText(t) + ')'],
     [L('Animal', 'Animal'), ANIMALS.find((y) => y.id === a).name],
@@ -150,17 +153,31 @@ function blockCard(h, bad, go) {                         // everything about one
     [L('Monedas', 'Coins'), L('de la ', '') + num((h - 1) * BLOCK_COINS + 1) + L(' a la ', ' to ') + num(h * BLOCK_COINS)],
     [L('Intentos', 'Tries'), num(nonce + 1) + L(' hasta dar con ', ' until hitting ') + BLOCK_ZEROS],
     ['Hash', hash(x)],
-    [L('Anterior', 'Previous'), prev === ZERO_HASH ? L('Ninguno: es el primero de la cadena', 'None: it is the first of the chain') : hash(prev)],
+    ...(h === cheat ? [[L('Ahora da', 'Now it gives'), blockEl('span', 'hash wrong', blockRedo(prev, c.blocks[i]))]] : []),
+    [L('Anterior', 'Previous'), prev === ZERO_HASH ? L('Ninguno: es el primero de la cadena', 'None: it is the first of the chain') : hash(prev, ' prev')],
   ];
-  const tbl = blockEl('table', '');
+  const tbl = blockEl('table', ''), what = blockEl('button', 'small cheat', L('¿Y si hago trampa?', 'What if I cheat?'));
+  what.type = 'button'; what.addEventListener('click', () => trick(h));
   rows.forEach(([k, v]) => { const tr = tbl.insertRow(); tr.insertCell().append(k); tr.insertCell().append(v); });
   return blockEl('div', 'block-card' + (broken ? ' broken' : ''),
     blockEl('div', 'block-top', jump(h + 1, 'newer', L('< Siguiente', '< Next')), blockFace(a, 2), blockEl('em', '', L('Bloque #', 'Block #') + num(h)), jump(h - 1, 'older', L('Anterior >', 'Previous >'))),
-    tbl, blockEl('p', 'state', broken ? L('No encaja con la cadena', 'It does not fit the chain') : L('Comprobado: encaja con el anterior', 'Checked: it fits the previous one')));
+    tbl, blockEl('p', 'state', broken ? L('No encaja con la cadena', 'It does not fit the chain') : L('Comprobado: encaja con el anterior', 'Checked: it fits the previous one')),
+    bad ? null : what);
 }
-function renderChain(body) {
+function cheatNote(h, old, tip, undo) {                  // what the trick broke, and the way back
+  const n = tip - h, b = blockEl('button', 'small', L('Deshacer', 'Undo'));
+  b.type = 'button'; b.id = 'cheat-undo'; b.addEventListener('click', undo);
+  return blockEl('div', 'cheat-note', blockEl('p', '',
+    L('Has cambiado los puntos del bloque #', 'You changed the points of block #') + num(h) + L(' de ', ' from ') + num(old) + L(' a ', ' to ') + num(old + CHEAT) + L('. Su hash ya no es el que tenía apuntado, así que se nota. ', '. Its hash is no longer the one written down, so it shows. ')
+    + (n ? (n === 1 ? L('También cae el que vino después, que se apoyaba en él', 'The one after it falls too, because it was built on it') : L('También caen los ' + n + ' que vinieron después, que se apoyaban en él', 'The ' + n + ' after it fall too, because they were built on it')) + L(': para colar la trampa habría que volver a minarlos todos.', ': to get away with it, you would have to mine them all again.')
+      : L('Es el último de la cadena, así que solo cae él. Prueba con uno más antiguo.', 'It is the last one of the chain, so it falls alone. Try an older one.'))),
+    blockEl('p', 'safe', L('Es una copia de prueba: tu cadena no ha cambiado.', 'This is a test copy: your chain has not changed.')), b);
+}
+function renderChain(body, cheat = 0) {
   chainFlush();
-  const tip = chainTip(), full = (zenStats ? JSON.parse(zenStats).coins : stats.coins) % BLOCK_COINS, bad = chainCheck(), list = [...chain.blocks].reverse();
+  const c = cheat ? { ...chain, blocks: chain.blocks.map((b) => (b[0] === cheat ? [b[0], b[1], b[2] + CHEAT, ...b.slice(3)] : b)) } : chain;
+  const tip = chainTip(), full = (zenStats ? JSON.parse(zenStats).coins : stats.coins) % BLOCK_COINS, bad = chainCheck(c), list = [...c.blocks].reverse();
+  const again = (h, focus) => { const s = body.querySelector('.cubes').scrollLeft; renderChain(body, h); body.querySelector('.cubes').scrollLeft = s; body.scrollTop = 0; body.querySelector(focus).focus({ preventScroll: true }); };   // up, where the cubes are
   const note = (text, cls) => blockEl('p', 'note' + (cls ? ' ' + cls : ''), text);
   const strip = blockEl('div', 'cubes'), card = blockEl('div', '');
   const label = (top, low) => [blockEl('em', '', top), blockEl('span', '', low)];
@@ -168,7 +185,7 @@ function renderChain(body) {
   const go = (h) => {
     chainSel = h;
     strip.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
-    card.replaceChildren(blockCard(h, bad, (to) => { const f = document.activeElement && document.activeElement.dataset.go; go(to); slideTo(strip, '[aria-pressed=true]'); const b = f && card.querySelector('[data-go=' + f + ']'); if (b) b.focus(); }));
+    card.replaceChildren(blockCard(c, h, bad, cheat, (to) => { const f = document.activeElement && document.activeElement.dataset.go; go(to); slideTo(strip, '[aria-pressed=true]'); const b = f && card.querySelector('[data-go=' + f + ']'); if (b) b.focus(); }, (x) => again(x, '#cheat-undo')));
   };
   list.forEach(([h, a, , t]) => {
     const b = blockEl('button', 'cube' + (bad && h >= bad ? ' broken' : ''), cubeCanvas(bad && h >= bad ? 'bad' : 'ok', blockFace(a, 1)), ...label('#' + num(h), agoText(t)));
@@ -180,6 +197,7 @@ function renderChain(body) {
   if (list.length) go(chainSel > chain.base && chainSel <= tip ? chainSel : tip);
   body.replaceChildren(
     strip,
+    ...(cheat ? [cheatNote(cheat, chain.blocks[cheat - chain.base - 1][2], tip, () => again(0, '.cheat'))] : []),
     ...(list.length ? [card, facts, bad ? note(L('La cadena está rota en el bloque #', 'The chain is broken at block #') + num(bad) + '.', 'bad') : note(L('Cadena comprobada: todo encaja.', 'Chain checked: everything fits.'), 'good')] : []),
     note(L('Cada ' + BLOCK_COINS + ' monedas que recoges cierran un bloque, enlazado con el anterior por su hash. Es un adorno: tus monedas siguen en el monedero.', 'Every ' + BLOCK_COINS + ' coins you collect seal a block, linked to the previous one by its hash. It is just for show: your coins stay in your wallet.')),
     ...(chain.base ? [note(list.length ? L('Los bloques #1 a #' + num(chain.base) + ' también cuentan, sin detalles.', 'Blocks #1 to #' + num(chain.base) + ' count too, without details.') : L('Ya tienes ' + num(chain.base) + ' bloques por las monedas que habías recogido. Los nuevos saldrán aquí.', 'You already have ' + num(chain.base) + ' blocks from the coins you had collected. New ones will show up here.'))] : []),

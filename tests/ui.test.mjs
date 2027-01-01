@@ -603,8 +603,23 @@ try {
     await go('newer'); await ev(`document.querySelector('[data-go=newer]').focus()`); await go('newer');
     t.check('explorer: the focus stays on the button', (await pressed()) === '5' && (await ev(`document.activeElement.dataset.go`)) === 'newer');
     t.check('explorer: looking changes nothing in the chain', JSON.stringify((await saved()).blocks) === JSON.stringify(kept) && (await ev(`__dp.chainCheck()`)) === 0);
+    // "what if I cheat?": a copy with the points of a block changed
+    const stored = await ev(`localStorage.getItem('dp-chain')`), cheat = () => ev(`document.querySelector('.cheat').click()`), red = () => ev(`[...document.querySelectorAll('.cube.broken')].map((b) => b.dataset.h).join()`), body = () => ev(`document.getElementById('ach-body').textContent`);
+    await ev(`document.querySelector('.cube[data-h="4"]').click()`); await cheat();
+    t.check('cheat: that block and the ones after it break, and it says why', (await red()) === '6,5,4' && (await pressed()) === '4' && /puntos del bloque #4/.test(await body()) && /caen los 2 que vinieron después/.test(await body()) && /tu cadena no ha cambiado/.test(await body()) && /rota en el bloque #4/.test(await body()), await body());
+    const now = await ev(`document.querySelector('.wrong').textContent`), [, ca, cs, ct, cn] = kept[1];
+    t.check('cheat: the card shows the real hash the changed data gives', now === sha(`${kept[0][5]}|4|${ca}|${cs + 1000}|${ct}|${cn}`) && now !== kept[1][5] && !(await ev(`!!document.querySelector('.cheat')`)), now);
+    t.check('cheat: the chain of the player is not touched', (await ev(`__dp.chainCheck()`)) === 0 && (await ev(`saveStats(); localStorage.getItem('dp-chain')`)) === stored);
+    await go('newer');
+    t.check('cheat: you can look at the others meanwhile', (await pressed()) === '5' && /No encaja/.test(await card()) && !(await ev(`!!document.querySelector('.wrong')`)) && (await red()) === '6,5,4');
+    await click('cheat-undo');
+    t.check('cheat: undo leaves everything as it was', (await red()) === '' && (await pressed()) === '5' && /Cadena comprobada/.test(await body()) && (await ev(`document.activeElement.className`)) === 'small cheat');
+    await ev(`document.querySelector('.cube[data-h="6"]').click()`); await cheat();
+    t.check('cheat: on the last block it breaks alone', (await red()) === '6' && /solo cae él/.test(await body()));
+    await ev(`document.querySelector('[data-atab=stats]').click(); document.querySelector('[data-atab=chain]').click()`);
+    t.check('cheat: leaving the tab forgets it', (await red()) === '' && !(await ev(`!!document.getElementById('cheat-undo')`)));
     await ev(`__dp.chain.blocks[1][2] = 99999; document.querySelector('[data-atab=chain]').click()`);
-    t.check('blocks: a block that was changed breaks the chain from there on', (await ev(`__dp.chainCheck()`)) === 4 && /rota en el bloque #4/.test(await ev(`document.getElementById('ach-body').textContent`)) && (await ev(`document.querySelectorAll('.cube.broken').length`)) === 3 && /No encaja/.test(await card()));
+    t.check('blocks: a block that was changed breaks the chain from there on', (await ev(`__dp.chainCheck()`)) === 4 && /rota en el bloque #4/.test(await ev(`document.getElementById('ach-body').textContent`)) && (await ev(`document.querySelectorAll('.cube.broken').length`)) === 3 && /No encaja/.test(await card()) && !(await ev(`!!document.querySelector('.cheat')`)));
     await esc(); await chrome.goto(url, 1400);
     t.check('blocks: the chain is still there after a reload', (await ev(`__dp.chainTip()`)) === 6 && (await ev(`__dp.chainCheck()`)) === 0);
     t.check('blocks: the chain travels in the save of the account', await ev(`'dp-chain' in __dp.snapshot().keys`));

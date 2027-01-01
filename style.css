@@ -704,7 +704,11 @@ button.cube { cursor: pointer; }
 .block-card td:first-child { padding-right: 14px; white-space: nowrap; color: #ffd9a8; }
 .block-card td:last-child { width: 100%; }
 .block-card .hash { overflow-wrap: anywhere; } .block-card .hash b { font-weight: normal; color: #9be564; }
-.block-card .state { margin-top: 8px; color: #9be564; } .block-card.broken .state, .block-card.broken .hash b { color: #ff6b6b; }
+.block-card .state { margin-top: 8px; color: #9be564; } .block-card.broken .state, .block-card.broken .hash:not(.prev) b { color: #ff6b6b; }
+.block-card .wrong { color: #ff6b6b; }
+.block-card .cheat { margin: 10px 4px 8px; }
+.cheat-note { margin: 0 0 14px; padding: 12px; background: #151837; }
+.cheat-note .safe { margin: 6px 0 10px; color: #9be564; } .cheat-note .small { margin: 0 4px 8px; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 14px 0 0; }
 .facts > div { flex: 1 1 140px; padding: 8px; text-align: center; line-height: 1.6; background: #151837; }
 .facts em { display: block; font-size: 10px; }

@@ -123,7 +123,8 @@ obstacles) and **Gold rush** (gold coins more often: from 30 % to 60 %).
 **Blocks:** the coins you collect are "mined" as in a blockchain. Every 21 seal a block: the cube next to the counter fills up and, once
 sealed, it says so (*Block #58 mined*). The **Blocks** tab in **Achievements** is an explorer: your chain drawn as a row of linked cubes, the one
 being filled first and the last 40 after it. Tap one to see its animal, date and score, which coins it holds, how many tries it took and its
-SHA-256 hash, which includes the previous one and starts with `000`. The game checks that everything fits when you open it. Coins you
+SHA-256 hash, which includes the previous one and starts with `000`. The game checks that everything fits when you open it.
+The **What if I cheat?** button changes the points of a block in a test copy and shows how the chain breaks from there on. Coins you
 already had count as blocks without details. It is just for show: it changes neither the coins you earn nor the prices, each block takes a few
 milliseconds of work, and they are game coins, worth nothing outside it. Prize coins and Zen mode do not mine.
 
@@ -433,7 +434,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v13';   // -> 'dinopixel-nostr-v14', ...
+const CACHE = 'dinopixel-nostr-v14';   // -> 'dinopixel-nostr-v15', ...
 ```
 
 Install notes:

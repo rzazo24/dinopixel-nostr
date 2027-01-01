@@ -128,6 +128,7 @@ muestra el saldo; lo gastado no resta progreso a los logros de monedas.
 cerrarse, avisa (*Bloque #58 minado*). La pestaña **Bloques** de **Logros** es un explorador: tu cadena dibujada como una fila de cubos enlazados, con el
 que se está llenando delante y los últimos 40 detrás. Al tocar uno se ve con qué animal, cuándo y a cuántos puntos lo cerraste, qué monedas
 lleva, cuántos intentos costó y su hash SHA-256, que incluye el del anterior y empieza por `000`. Al abrirla, el juego comprueba que todo encaja.
+El botón **¿Y si hago trampa?** cambia los puntos de un bloque en una copia de prueba y enseña cómo se rompe la cadena desde ahí.
 Las monedas que ya tenías cuentan como bloques sin detalles. Es un adorno: no cambia las monedas que ganas ni los precios, cada bloque son unos
 milisegundos de cálculo, y son monedas de juego, sin valor fuera de él. Las monedas de premios y las del modo Zen no minan.
 
@@ -438,7 +439,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v13';   // -> 'dinopixel-nostr-v14', ...
+const CACHE = 'dinopixel-nostr-v14';   // -> 'dinopixel-nostr-v15', ...
 ```
 
 Notas de instalación:
