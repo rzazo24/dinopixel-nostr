@@ -48,7 +48,7 @@ const HELP = {
   },
   tips() {
     const t = L([
-      'Tu <em>mejor puntuación</em> con cualquier animal desbloquea a los demás: uno nuevo cada 1000 puntos.',
+      'Tu <em>mejor puntuación</em> con cualquier animal desbloquea a los demás: el primero a los 1000 puntos, y cada uno pide más que el anterior. También se compran en la tienda.',
       'Cada <em>700 puntos</em> cambia entre día y noche, y el juego va cada vez más rápido.',
       'Los <em>pájaros</em> aparecen a partir de 300 puntos.',
       'Las <em>monedas</em> dan 10 puntos y se gastan en la <em>tienda</em>: animales, colores, sombreros y <em>accesorios con poderes</em> (botas que saltan más, bufanda que alarga el imán, collar con más monedas y gafas que avisan de los pájaros), y <em>mejoras</em> por niveles para todas las partidas (imán más largo, más potenciadores, más monedas doradas).',
@@ -83,7 +83,7 @@ const HELP = {
       '<em>Pingüino:</em> cada punto le vale un 50% más: ideal para subir en el ranking.',
       '<em>Gallina:</em> mantén pulsado al caer para planear sobre grupos de cactus.',
     ], [
-      'Your <em>best score</em> with any animal unlocks the others: a new one every 1000 points.',
+      'Your <em>best score</em> with any animal unlocks the others: the first at 1000 points, and each one asks for more than the last. You can buy them in the shop too.',
       'Every <em>700 points</em> day turns to night and back, and the game keeps getting faster.',
       '<em>Birds</em> show up from 300 points.',
       '<em>Coins</em> give 10 points and are spent in the <em>shop</em>: animals, colors, hats and <em>gear with powers</em> (boots that jump higher, a scarf that boosts the magnet, a collar with more coins and goggles that warn of birds), and level-by-level <em>upgrades</em> for every run (longer magnet, more power-ups, more gold coins).',

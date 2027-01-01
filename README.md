@@ -110,7 +110,7 @@ arriba y abajo o con las flechas; nada te hace daño, si bajas te llevas los obs
 puntuación muestra las monedas de la partida frente a las que han pasado (por ejemplo **12/15**: se te han escapado 3; al acabar se ve también cuántas perdiste), y el **monedero** de la esquina del menú, las monedas que puedes gastar.
 
 **Tienda:** las monedas se gastan en la **Tienda** (botón del menú, o tocando el monedero): desbloquear un animal antes
-de llegar a su puntuación (cuesta su puntuación entre 10: gato 100, …, mapache 1200) comprar **colores** (Dorado,
+de llegar a su puntuación (cuesta su puntuación entre 10: gato 100, …, mapache 3200) comprar **colores** (Dorado,
 Sombra, Hielo, Chicle; 300 cada uno) o **sombreros** (Gorra 150, Chistera 250, Vaquero 300, Papá Noel 400, Corona 600).
 **Accesorios con poderes** (uno por animal): **Botas con muelles** (500, saltas un 15 % más alto),
 **Bufanda magnética** (400, el imán dura 10 s y atrae desde más lejos), **Collar de la suerte** (600, salen monedas
@@ -247,23 +247,24 @@ Botón **Modo** del menú (se recuerda en cada dispositivo):
 
 ## Animales y habilidades
 
-Empiezas con el dino; el resto se desbloquea con tu **mejor puntuación** (con cualquier animal): uno nuevo cada 1000 puntos.
+Empiezas con el dino; el resto se desbloquea con tu **mejor puntuación** (con cualquier animal): el primero a los 1000 puntos, y cada uno pide
+más que el anterior. Quien ya los tenía con la escala de antes (uno cada 1000 puntos, hasta el 1 de enero de 2027) los conserva.
 
 | Animal | Puntos | Habilidad |
 |---|---|---|
 | Dino | 0 | Clásico, sin habilidad |
 | Gato | 1000 | **Salto doble**: un segundo salto en el aire |
-| Perro | 2000 | **Escudo**: empieza cada partida con un escudo (se suma a los que recoja); solo ese cuenta para el logro *Escudo de hierro* |
-| Conejo | 3000 | **Salto alto** |
-| Gallina | 4000 | **Planeo**: mantén pulsado al caer |
-| Pingüino | 5000 | **Patinador**: suma un 50 % más de puntos |
-| Rana | 6000 | **Supersalto**: se carga sola mientras corre por el suelo; tras ~¾ s sin saltar, el siguiente salto es mucho más alto (una barra amarilla encima avisa) |
-| Zorro | 7000 | **Esquiva**: el primer pájaro que le toca lo atraviesa; luego se recarga en 8 s (barra naranja = lista) |
-| Tortuga | 8000 | **Caparazón**: los pájaros no le hacen daño |
-| Erizo | 9000 | **Bola**: en el aire, al deslizar hacia abajo (o pulsar abajo) cae hecho una bola y rompe el obstáculo que aplaste: +30 puntos (por el combo), cuenta como esquivado y rebota, así que puede encadenar otro. Al caer rueda un instante. Si no rompe nada, tarda algo más de 1 s en poder repetirla (barra blanca). Los agujeros y los temblores no se rompen |
-| Canguro | 10 000 | **Rebote**: si saltas justo al tocar el suelo (un instante antes o después), cada salto seguido llega más alto, hasta el tercero (tres cuadritos encima lo indican). A la altura máxima, cada rebote da +20 puntos (por el combo). Soltar antes acorta el salto, como siempre |
-| Rino | 11 000 | **Embestida**: derriba el primer obstáculo del suelo que toque, sin perder el combo; luego se recarga en 20 s (barra naranja = lista). No sirve con pájaros, agujeros ni temblores |
-| Mapache | 12 000 | **Manos largas**: atrae siempre las monedas cercanas y una de cada 5 vale doble (en la carrera; no en las fases especiales) |
+| Perro | 2500 | **Escudo**: empieza cada partida con un escudo (se suma a los que recoja); solo ese cuenta para el logro *Escudo de hierro* |
+| Conejo | 4000 | **Salto alto** |
+| Gallina | 6000 | **Planeo**: mantén pulsado al caer |
+| Pingüino | 8000 | **Patinador**: suma un 50 % más de puntos |
+| Rana | 10 000 | **Supersalto**: se carga sola mientras corre por el suelo; tras ~¾ s sin saltar, el siguiente salto es mucho más alto (una barra amarilla encima avisa) |
+| Zorro | 13 000 | **Esquiva**: el primer pájaro que le toca lo atraviesa; luego se recarga en 8 s (barra naranja = lista) |
+| Tortuga | 16 000 | **Caparazón**: los pájaros no le hacen daño |
+| Erizo | 20 000 | **Bola**: en el aire, al deslizar hacia abajo (o pulsar abajo) cae hecho una bola y rompe el obstáculo que aplaste: +30 puntos (por el combo), cuenta como esquivado y rebota, así que puede encadenar otro. Al caer rueda un instante. Si no rompe nada, tarda algo más de 1 s en poder repetirla (barra blanca). Los agujeros y los temblores no se rompen |
+| Canguro | 24 000 | **Rebote**: si saltas justo al tocar el suelo (un instante antes o después), cada salto seguido llega más alto, hasta el tercero (tres cuadritos encima lo indican). A la altura máxima, cada rebote da +20 puntos (por el combo). Soltar antes acorta el salto, como siempre |
+| Rino | 28 000 | **Embestida**: derriba el primer obstáculo del suelo que toque, sin perder el combo; luego se recarga en 20 s (barra naranja = lista). No sirve con pájaros, agujeros ni temblores |
+| Mapache | 32 000 | **Manos largas**: atrae siempre las monedas cercanas y una de cada 5 vale doble (en la carrera; no en las fases especiales) |
 
 Los récords se guardan por animal en el navegador (`localStorage`).
 
@@ -428,7 +429,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v9';   // -> 'dinopixel-nostr-v10', ...
+const CACHE = 'dinopixel-nostr-v10';   // -> 'dinopixel-nostr-v11', ...
 ```
 
 Notas de instalación:

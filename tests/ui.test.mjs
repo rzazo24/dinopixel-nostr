@@ -14,7 +14,7 @@ async function fresh(seed = '') {                // clean storage (seeded before
   await chrome.goto(base + '/manifest.json', 300);
   // Spanish texts; and today's daily challenge already done, so a random challenge can't fire its prize mid-test
   // (daily tests seed their own dp-daily)
-  await ev(`localStorage.clear(); localStorage.setItem('dp-lang', 'es');
+  await ev(`localStorage.clear(); localStorage.setItem('dp-lang', 'es'); localStorage.setItem('dp-scale', '2');
     { const d = new Date(), p = (n) => String(n).padStart(2, '0');
       localStorage.setItem('dp-daily', JSON.stringify({ date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()), type: 'time', n: 9999, animal: null, reward: 50, done: true, best: 0 }));
       const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7));   // and this week's challenges, already done
@@ -103,7 +103,7 @@ try {
   t.check('menu button returns to the menu', !(await hidden('menu')) && (await hidden('stage')));
 
   /* ---- abilities (everything unlocked) ---- */
-  const ALL = `localStorage.setItem('dp-best','20000')`;
+  const ALL = `localStorage.setItem('dp-best','40000')`;
   await fresh(ALL); await startRun('dino'); await noObstacles(); await grounded();
   const hDino = await maxHeight(`__dp.setJump(true); __dp.press()`, 1100);
   t.check('dino: full jump is about 115px', hDino > 100 && hDino < 130, hDino);
@@ -554,7 +554,7 @@ try {
     const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
     const linked = (c) => { let prev = c.prev; return c.blocks.every(([h, a, s, tm, n, x], i) => { const ok = h === c.base + i + 1 && x === sha(`${prev}|${h}|${a}|${s}|${tm}|${n}`) && x.startsWith('000'); prev = x; return ok; }); };
     const saved = async () => JSON.parse(await ev(`localStorage.getItem('dp-chain')`));
-    await fresh(`localStorage.setItem('dp-best','20000'); localStorage.setItem('dp-stats', JSON.stringify({coins:60, runs:3})); localStorage.setItem('dp-tips-seen', JSON.stringify(['jump','missions','coin']))`);
+    await fresh(`localStorage.setItem('dp-best','40000'); localStorage.setItem('dp-stats', JSON.stringify({coins:60, runs:3})); localStorage.setItem('dp-tips-seen', JSON.stringify(['jump','missions','coin']))`);
     t.check('blocks: the coins you already had count as blocks', (await ev(`__dp.chainTip()`)) === 2);
     await startRun('cat'); await noObstacles();
     await ev(`__dp.earnCoins(2)`); await sleep(200);
@@ -587,13 +587,29 @@ try {
     const ms = await ev(`(() => { const t0 = performance.now(); for (let i = 0; i < 20; i++) { chainQ.push({ data: [chainTip() + 1, 'dino', 1, i], run: false }); __dp.chainFlush(); } return (performance.now() - t0) / 20; })()`);
     t.check('blocks: each one is a few milliseconds of work', ms < 60, ms);
     // zen earns nothing
-    await fresh(`localStorage.setItem('dp-best','20000'); localStorage.setItem('dp-mode','zen'); localStorage.setItem('dp-stats', JSON.stringify({coins:20, runs:3}))`);
+    await fresh(`localStorage.setItem('dp-best','40000'); localStorage.setItem('dp-mode','zen'); localStorage.setItem('dp-stats', JSON.stringify({coins:20, runs:3}))`);
     await startRun('dino'); await noObstacles(); await ev(`__dp.earnCoins(50)`); await sleep(400);
     t.check('blocks: nothing is mined in zen mode', (await ev(`__dp.chainTip()`)) === 0 && (await ev(`__dp.chainQ.length`)) === 0);
     await ev(`exitGame()`); await sleep(100);
     t.check('blocks: and nothing is left behind after it', (await ev(`__dp.chainTip()`)) === 0 && (await ev(`__dp.stats.coins`)) === 20);
     await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:50})); localStorage.setItem('dp-chain', '{"base":1,"prev":"<b>","blocks":[[2]]}')`);
     t.check('blocks: a damaged chain starts again from the coins', (await ev(`__dp.chainTip()`)) === 2 && (await ev(`__dp.chain.blocks.length`)) === 0);
+  }
+
+  /* ---- the scale of the unlocks ---- */
+  {
+    const open = () => ev(`ANIMALS.filter(unlocked).map((a) => a.id).join()`), all13 = 'dino,cat,dog,bunny,chick,peng,frog,fox,turtle,hedge,roo,rhino,coon';
+    await fresh(`localStorage.setItem('dp-best','14088')`);
+    t.check('unlocks: a best of 14088 opens up to the fox', (await open()) === 'dino,cat,dog,bunny,chick,peng,frog,fox', await open());
+    t.check('unlocks: each one asks for more than the last, and costs a tenth', await ev(`ANIMALS.every((a, i) => !i || a.unlock - ANIMALS[i - 1].unlock >= (i > 1 ? ANIMALS[i - 1].unlock - ANIMALS[i - 2].unlock : 0)) && animalPrice(ANIMALS[12]) === 3200`));
+    await fresh(`localStorage.setItem('dp-best','14088'); localStorage.removeItem('dp-scale')`);
+    t.check('unlocks: who had them with the old scale keeps them', (await open()) === all13, await open());
+    await ev(`location.reload()`); await sleep(1400);
+    t.check('unlocks: also after a reload, and in the save of the account', (await open()) === all13 && (await ev(`(() => { const k = __dp.snapshot().keys; return k['dp-scale'] + JSON.parse(k['dp-bought']).join(); })()`)) === '2turtle,hedge,roo,rhino,coon');
+    await fresh(`localStorage.setItem('dp-best','2600'); localStorage.removeItem('dp-scale')`);
+    t.check('unlocks: the old scale gives no more than what it gave', (await open()) === 'dino,cat,dog');
+    await fresh(`localStorage.removeItem('dp-scale')`); await ev(`localStorage.setItem('dp-best','12000')`); await ev(`best = 12000`); await ev(`location.reload()`); await sleep(1400);
+    t.check('unlocks: somebody new plays with the new scale', (await open()) === 'dino,cat,dog,bunny,chick,peng,frog', await open());
   }
 
   /* ---- statistics + shop ---- */
@@ -609,14 +625,14 @@ try {
   await buyFor('Gato'); await sleep(150);
   t.check('shop: buying the cat (100) unlocks it and lowers the balance', (await ev(`document.getElementById('shop-balance').textContent`)) === '1400' && (await ev(`!document.querySelector('[data-id=cat]').classList.contains('locked')`)));
   t.check('shop: spending does not lower the coins collected (achievements keep counting)', (await ev('__dp.stats.coins')) === 1500 && (await ev('__dp.stats.spent')) === 100);
-  await buyFor('Tortuga'); await sleep(150);
-  t.check('shop: buying the turtle (800) leaves 600', (await ev(`document.getElementById('shop-balance').textContent`)) === '600');
+  await buyFor('Pingüino'); await sleep(150);
+  t.check('shop: buying the penguin (800) leaves 600', (await ev(`document.getElementById('shop-balance').textContent`)) === '600');
   await buyFor('Zorro'); await sleep(150);
-  t.check('shop: not enough coins -> nothing bought, says how many are missing', (await ev(`document.getElementById('shop-balance').textContent`)) === '600' && /Te faltan 100/.test(await ev(`document.getElementById('shop-msg').textContent`)) && (await ev(`document.querySelector('[data-id=fox]').classList.contains('locked')`)));
+  t.check('shop: not enough coins -> nothing bought, says how many are missing', (await ev(`document.getElementById('shop-balance').textContent`)) === '600' && /Te faltan 700/.test(await ev(`document.getElementById('shop-msg').textContent`)) && (await ev(`document.querySelector('[data-id=fox]').classList.contains('locked')`)));
   await esc(); await sleep(100);
   t.check('shop: the menu wallet shows what is left to spend', (await ev(`document.getElementById('coins-total').textContent`)) === '600');
   await chrome.goto(base + '/manifest.json', 300); await chrome.goto(url, 1400);
-  t.check('shop: purchases survive a reload', (await ev(`!document.querySelector('[data-id=turtle]').classList.contains('locked')`)) && (await ev(`document.getElementById('coins-total').textContent`)) === '600');
+  t.check('shop: purchases survive a reload', (await ev(`!document.querySelector('[data-id=peng]').classList.contains('locked')`)) && (await ev(`document.getElementById('coins-total').textContent`)) === '600');
   // colour skin: the dino's green (#4caf50) disappears from the player once the gold skin is on
   const greenOnPlayer = () => ev(`(() => { const c = document.getElementById('game'), k = __dp.K, g = c.getContext('2d');
     const d = g.getImageData(50 * k, (__dp.GROUND - 50) * k, 50 * k, 50 * k).data; let n = 0;
@@ -816,7 +832,7 @@ try {
   await fresh(ALL); await startRun('hedge'); await ev(`window.__up = update; update = () => 0; tipsOn = false; missions = [];
     window.__h = (h, list = [], pts = 100) => { reset(); state = 'running'; score = pts; gap = 1e9; items = []; evt = null; obstacles = list; P.h = h; P.vy = 0; jumpHeld = true; }; window.__go = (n) => { for (let i = 0; i < n && state === 'running'; i++) __up(1); };
     window.__ob = (x, more) => ({ type: 'mover', kind: 'tumbleweed', x, dy: -28, base: -28, w: 30, h: 30, extra: 0, phase: 0, zone: 'desert', ...more }); 1`);
-  t.check('hedgehog: it is the tenth animal, at 9000 points', await ev(`ANIMALS[9] === animal && animal.id === 'hedge' && animal.unlock === 9000 && best >= 9000`));
+  t.check('hedgehog: it is the tenth animal, at 20000 points', await ev(`ANIMALS[9] === animal && animal.id === 'hedge' && animal.unlock === 20000 && best >= 20000`));
   const ball = await ev(`(() => { __h(110, [__ob(PX + 70)]); const d = stats.dodged, s = score, k = stats.smashed || 0; fastFall(); const b = P.ball > 0; let n = 0; while (obstacles.length && state === 'running' && n++ < 40) __up(1); const up = P.vy > 0; __go(3); return [b, state, obstacles.length, combo, stats.dodged - d, stats.smashed - k, up, score - s > 30 && score - s < 60, popups.some((p) => p.text === 'Aplastado! +30')].join(); })()`);
   t.check('hedgehog: dropping fast it smashes the obstacle (+30, counts as dodged) and bounces', ball === 'true,running,0,1,1,1,true,true,true', ball);
   t.check('hedgehog: falling without the ball, it hits as anyone', await ev(`(() => { __h(60, [__ob(PX + 80)]); __go(40); return state === 'over'; })()`));
@@ -837,7 +853,7 @@ try {
     window.__as = (id, list = [], pts = 100) => { animal = ANIMALS.find((a) => a.id === id); reset(); state = 'running'; score = pts; gap = 1e9; items = []; evt = null; obstacles = list; jumpHeld = true; }; window.__go = (n) => { for (let i = 0; i < n && state === 'running'; i++) __up(1); };
     window.__top = () => { let m = 0; while (P.h > 0 || P.vy > 0) { __up(1); m = Math.max(m, P.h); } return Math.round(m); };
     window.__ob = (x, more) => ({ type: 'mover', kind: 'tumbleweed', x, dy: -28, base: -28, w: 30, h: 30, extra: 0, phase: 0, zone: 'desert', ...more }); 1`);
-  t.check('new animals: kangaroo, rhino and raccoon, at 10000, 11000 and 12000 points', (await ev(`ANIMALS.slice(10).map((a) => a.id + a.unlock).join()`)) === 'roo10000,rhino11000,coon12000');
+  t.check('new animals: kangaroo, rhino and raccoon, at 24000, 28000 and 32000 points', (await ev(`ANIMALS.slice(10).map((a) => a.id + a.unlock).join()`)) === 'roo24000,rhino28000,coon32000');
   const tops = await ev(`(() => { __as('roo'); const n0 = stats.hops || 0, r = []; for (let i = 0; i < 4; i++) { jump(); r.push(__top()); __go(3); } r.push((stats.hops || 0) - n0); __go(20); r.push(P.hops); jump(); r.push(__top()); return r; })()`);
   t.check('kangaroo: jumping right after landing goes higher, up to the third', tops[0] < tops[1] - 15 && tops[1] < tops[2] - 15 && tops[2] === tops[3] && tops[4] === 2, tops);
   t.check('kangaroo: late, it starts again from the bottom', tops[5] === 0 && tops[6] === tops[0], tops);
@@ -2452,7 +2468,7 @@ try {
   await click('help-btn');
   t.check('language: help in English', /Keyboard/.test(await ev(`document.getElementById('help-body').textContent`)) && (await ev(`document.querySelector('#help-close span').textContent`)) === 'Close');
   await ev(`document.querySelector('#help [data-tab=tips]').click()`);
-  t.check('language: tips in English', /every 1000 points/.test(await ev(`document.getElementById('help-body').textContent`)));
+  t.check('language: tips in English', /the first at 1000 points/.test(await ev(`document.getElementById('help-body').textContent`)));
   await click('help-close'); await click('shop-btn');
   t.check('language: shop in English', /SHOP/.test(await ev(`document.querySelector('#shop h2').textContent`)) && /Cat/.test(await ev(`document.getElementById('shop-body').textContent`)) && (await ev(`document.querySelector('[data-stab=hats]').textContent`)) === 'Hats');
   await click('shop-close'); await click('ach-btn');

@@ -3,15 +3,20 @@
 'use strict';
 
 /* ---------- unlocks: animals open up as your best score grows ---------- */
-// Best score needed per animal. Points come at ~43/s at the start and approach ~94/s as the speed ramps up,
-// so a new animal every 1000 points: 1000 is ~22 s of perfect play and 8000 about 2 min 15 s without a mistake.
-const UNLOCK = { dino: 0, cat: 1000, dog: 2000, bunny: 3000, chick: 4000, peng: 5000, frog: 6000, fox: 7000, turtle: 8000, hedge: 9000, roo: 10000, rhino: 11000, coon: 12000 };
+// Best score needed per animal: the first ones come soon, the steps grow. With combos an excellent player makes ~9500 points in the first minute,
+// ~25000 in two and ~45000 in three (EXPERT in server/rules.mjs). In the shop they cost a tenth of this.
+const UNLOCK = { dino: 0, cat: 1000, dog: 2500, bunny: 4000, chick: 6000, peng: 8000, frog: 10000, fox: 13000, turtle: 16000, hedge: 20000, roo: 24000, rhino: 28000, coon: 32000 };
 ANIMALS.forEach((a) => { a.unlock = UNLOCK[a.id] || 0; });
 let best = Number(store.get('dp-best', '0')) || 0;      // best score reached with any animal
 const jsonList = (k) => { try { const v = JSON.parse(store.get(k, '[]')); return Array.isArray(v) ? v : []; } catch { return []; } };
 const bought = jsonList('dp-bought');                   // animals unlocked early with coins
 const ownedSkins = jsonList('dp-skins');                // colour skins bought (they work on every animal)
 const unlocked = (a) => best >= a.unlock || bought.includes(a.id);
+if (store.get('dp-scale', '') !== '2') {                 // until 2027-01-01 there was one every 1000 points: whoever had them keeps them (once, and it travels with the save)
+  ANIMALS.forEach((a, i) => { if (best >= i * 1000 && !unlocked(a)) bought.push(a.id); });
+  if (bought.length) store.set('dp-bought', JSON.stringify(bought));
+  store.set('dp-scale', '2');
+}
 const skinSel = {};                                     // chosen skin per animal
 ANIMALS.forEach((a) => { skinSel[a.id] = store.get('dp-skin-' + a.id, 'base'); });
 const skinOf = (id) => skinSel[id] || 'base';
