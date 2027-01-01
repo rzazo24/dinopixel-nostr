@@ -30,7 +30,12 @@ export function suite(name) {
     check(label, cond, detail) {
       total++;
       if (cond) console.log('  ok    ' + label);
-      else { fails++; console.log('  FAIL  ' + label + (detail !== undefined ? '   -> ' + JSON.stringify(detail) : '')); }
+      else {
+        fails++;
+        const line = label + (detail !== undefined ? '   -> ' + JSON.stringify(detail) : '');
+        console.log('  FAIL  ' + line);
+        if (process.env.GITHUB_ACTIONS) console.log('::error title=' + name + ' test::' + line.slice(0, 900).replace(/%/g, '%25').replace(/\r?\n/g, '%0A'));   // shows in the summary of the run, without opening the log
+      }
     },
     done() {
       console.log(`-- ${name}: ${total - fails}/${total} passed`);

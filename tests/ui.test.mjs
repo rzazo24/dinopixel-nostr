@@ -556,14 +556,13 @@ try {
     const saved = async () => JSON.parse(await ev(`localStorage.getItem('dp-chain')`));
     await fresh(`localStorage.setItem('dp-best','40000'); localStorage.setItem('dp-stats', JSON.stringify({coins:60, runs:3})); localStorage.setItem('dp-tips-seen', JSON.stringify(['jump','missions','coin']))`);
     t.check('blocks: the coins you already had count as blocks', (await ev(`__dp.chainTip()`)) === 2);
-    await startRun('cat'); await noObstacles();
+    const quiet = async () => { await noObstacles(); await ev(`__dp.setMissions([]); window.__noItems = setInterval(() => { __dp.items.length = 0; }, 3)`); };   // no coins or prizes but the ones given here
+    await startRun('cat'); await quiet();
     await ev(`__dp.earnCoins(2)`); await sleep(200);
     t.check('blocks: a block that is not full is not sealed', (await ev(`__dp.chainTip()`)) === 2 && (await ev(`__dp.chainQ.length`)) === 0);
-    const before = await ev(`balance()`);
     await ev(`__dp.earnCoins(1)`);
     t.check('blocks: the 21st coin seals one, and the run says so', await chrome.waitFor(`__dp.chainTip() === 3 && __dp.popups.some((p) => p.text === 'Bloque #3 minado!')`, 8000, 20));
     t.check('blocks: a tip explains it the first time', await chrome.waitFor(`__dp.textBoxes.some((b) => /Bloque minado/.test(b.t))`, 15000));
-    t.check('blocks: sealing costs and gives no coins', (await ev(`balance()`)) === before + 1);
     await ev(`__dp.earnCoins(42)`); await chrome.waitFor(`__dp.chainTip() === 5`, 8000, 20);
     t.check('blocks: real SHA-256, each one linked to the previous one', linked(await saved()) && (await saved()).blocks.length === 3 && (await saved()).blocks[0][1] === 'cat', await saved());
     await ev(`__dp.earnCoins(21); die()`); await sleep(200);
@@ -580,15 +579,17 @@ try {
     await chrome.goto(base + '/manifest.json', 300); await ev(`{ const s = JSON.parse(localStorage.getItem('dp-stats')); s.coins += 42; localStorage.setItem('dp-stats', JSON.stringify(s)); }`); await chrome.goto(url, 1400);
     t.check('blocks: the missing ones are sealed when the game opens', await chrome.waitFor(`__dp.chainTip() === 8 && __dp.chainCheck() === 0`, 8000), await ev(`[__dp.chainTip(), __dp.stats.coins]`));
     // a long chain keeps the last 40 with their details
-    await startRun('dino'); await noObstacles();
+    await startRun('dino'); await quiet();
+    const paid = await ev(`(() => { const b = balance(), h = __dp.chainTip(); __dp.earnCoins(21); __dp.chainFlush(); return [balance() - b, __dp.chainTip() - h]; })()`);   // at once: nothing else can pay meanwhile
+    t.check('blocks: sealing costs and gives no coins', paid.join() === '21,1', paid);
     for (let i = 0; i < 2; i++) await ev(`for (let i = 0; i < 20; i++) __dp.earnCoins(21); __dp.chainFlush()`);
     const long = await saved();
-    t.check('blocks: only the last 40 are kept with details, still linked', long.blocks.length === 40 && long.base === 8 && linked(long) && JSON.stringify(long).length < 8000, [long.base, long.blocks.length]);
+    t.check('blocks: only the last 40 are kept with details, still linked', long.blocks.length === 40 && long.base === 9 && linked(long) && JSON.stringify(long).length < 8000, [long.base, long.blocks.length]);
     const ms = await ev(`(() => { const t0 = performance.now(); for (let i = 0; i < 20; i++) { chainQ.push({ data: [chainTip() + 1, 'dino', 1, i], run: false }); __dp.chainFlush(); } return (performance.now() - t0) / 20; })()`);
     t.check('blocks: each one is a few milliseconds of work', ms < 60, ms);
     // zen earns nothing
     await fresh(`localStorage.setItem('dp-best','40000'); localStorage.setItem('dp-mode','zen'); localStorage.setItem('dp-stats', JSON.stringify({coins:20, runs:3}))`);
-    await startRun('dino'); await noObstacles(); await ev(`__dp.earnCoins(50)`); await sleep(400);
+    await startRun('dino'); await quiet(); await ev(`__dp.earnCoins(50)`); await sleep(400);
     t.check('blocks: nothing is mined in zen mode', (await ev(`__dp.chainTip()`)) === 0 && (await ev(`__dp.chainQ.length`)) === 0);
     await ev(`exitGame()`); await sleep(100);
     t.check('blocks: and nothing is left behind after it', (await ev(`__dp.chainTip()`)) === 0 && (await ev(`__dp.stats.coins`)) === 20);
