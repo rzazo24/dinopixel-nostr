@@ -592,9 +592,19 @@ try {
     t.check('blocks: dying right then loses none, and the end of the run counts them', (await ev(`__dp.chainRun`)) === 4 && (await ev(`__dp.textBoxes.some((b) => b.t === 'Bloques minados: 4 - tu cadena: 6')`)), await ev(`__dp.textBoxes.map((b) => b.t)`));
     await ev(`exitGame()`); await click('ach-btn'); await ev(`document.querySelector('[data-atab=chain]').click()`); await sleep(100);
     const scr = await ev(`document.getElementById('ach-body').textContent`);
-    t.check('blocks: the tab shows the chain, newest first', (await text2('ach-count')) === '6 bloques' && /^Bloque #7/.test(await ev(`document.querySelector('.blocks').textContent`)) && (await ev(`[...document.querySelectorAll('.block canvas + p em')].map((e) => e.textContent).join()`)) === 'Bloque #6,Bloque #5,Bloque #4,Bloque #3' && /Cadena comprobada/.test(scr) && /#1 a #2 también cuentan/.test(scr) && /no valen dinero/.test(scr), scr);
+    t.check('blocks: the tab shows the chain, newest first', (await text2('ach-count')) === '6 bloques' && (await ev(`[...document.querySelectorAll('.cube canvas + em')].map((e) => e.textContent).join()`)) === '#7,#6,#5,#4,#3,#1-2' && /Cadena comprobada/.test(scr) && /#1 a #2 también cuentan/.test(scr) && /no valen dinero/.test(scr), scr);
+    const card = () => ev(`document.querySelector('.block-card').textContent`), pressed = () => ev(`[...document.querySelectorAll('.cube[aria-pressed=true]')].map((b) => b.dataset.h).join()`), go = (w) => ev(`document.querySelector('[data-go=${w}]').click()`);
+    const kept = (await saved()).blocks;
+    t.check('explorer: it opens on the newest block, with its whole hash and the previous one', (await pressed()) === '6' && (await card()).includes(kept[3][5]) && (await card()).includes(kept[2][5]) && /Bloque #6/.test(await card()) && /de la 106 a la 126/.test(await card()) && /encaja con el anterior/.test(await card()) && await ev(`document.querySelector('[data-go=newer]').disabled`), await card());
+    await ev(`document.querySelector('.cube[data-h="4"]').click()`);
+    t.check('explorer: tapping a cube shows that block', (await pressed()) === '4' && (await card()).includes(kept[1][5]) && /Gato/.test(await card()), await card());
+    await ev(`document.querySelector('[data-go=older]').focus()`); await go('older');
+    t.check('explorer: the buttons go block by block and stop at the last one with details', (await pressed()) === '3' && (await ev(`document.querySelector('[data-go=older]').disabled`)) && !(await ev(`document.querySelector('[data-go=newer]').disabled`)) && /Ninguno: es el primero/.test(await card()), await card());
+    await go('newer'); await ev(`document.querySelector('[data-go=newer]').focus()`); await go('newer');
+    t.check('explorer: the focus stays on the button', (await pressed()) === '5' && (await ev(`document.activeElement.dataset.go`)) === 'newer');
+    t.check('explorer: looking changes nothing in the chain', JSON.stringify((await saved()).blocks) === JSON.stringify(kept) && (await ev(`__dp.chainCheck()`)) === 0);
     await ev(`__dp.chain.blocks[1][2] = 99999; document.querySelector('[data-atab=chain]').click()`);
-    t.check('blocks: a block that was changed breaks the chain from there on', (await ev(`__dp.chainCheck()`)) === 4 && /rota en el bloque #4/.test(await ev(`document.getElementById('ach-body').textContent`)) && (await ev(`document.querySelectorAll('.block.broken').length`)) === 3);
+    t.check('blocks: a block that was changed breaks the chain from there on', (await ev(`__dp.chainCheck()`)) === 4 && /rota en el bloque #4/.test(await ev(`document.getElementById('ach-body').textContent`)) && (await ev(`document.querySelectorAll('.cube.broken').length`)) === 3 && /No encaja/.test(await card()));
     await esc(); await chrome.goto(url, 1400);
     t.check('blocks: the chain is still there after a reload', (await ev(`__dp.chainTip()`)) === 6 && (await ev(`__dp.chainCheck()`)) === 0);
     t.check('blocks: the chain travels in the save of the account', await ev(`'dp-chain' in __dp.snapshot().keys`));
@@ -608,6 +618,11 @@ try {
     for (let i = 0; i < 2; i++) await ev(`for (let i = 0; i < 20; i++) __dp.earnCoins(21); __dp.chainFlush()`);
     const long = await saved();
     t.check('blocks: only the last 40 are kept with details, still linked', long.blocks.length === 40 && long.base === 9 && linked(long) && JSON.stringify(long).length < 8000, [long.base, long.blocks.length]);
+    await ev(`exitGame()`); await click('ach-btn'); await ev(`document.querySelector('[data-atab=chain]').click()`); await sleep(100);
+    t.check('explorer: a long chain slides inside its row, not the whole screen', await ev(`(() => { const s = document.querySelector('.cubes'), b = document.getElementById('ach-body'); return s.scrollWidth > s.clientWidth && b.scrollWidth <= b.clientWidth && document.querySelectorAll('button.cube').length === 40; })()`));
+    await ev(`document.querySelector('.cube[data-h="12"]').click(); document.querySelector('[data-go=older]').click()`);
+    t.check('explorer: the row follows the chosen block', await ev(`(() => { const r = document.querySelector('.cubes').getBoundingClientRect(), q = document.querySelector('.cube[aria-pressed=true]').getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; })()`));
+    await esc();
     const ms = await ev(`(() => { const t0 = performance.now(); for (let i = 0; i < 20; i++) { chainQ.push({ data: [chainTip() + 1, 'dino', 1, i], run: false }); __dp.chainFlush(); } return (performance.now() - t0) / 20; })()`);
     t.check('blocks: each one is a few milliseconds of work', ms < 60, ms);
     // zen earns nothing

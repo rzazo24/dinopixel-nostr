@@ -671,14 +671,43 @@ main { position: relative; z-index: 1; }
 #post-body .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
 
 /* ---------- blocks (chain.js) ---------- */
-.blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px 16px; margin: 12px 0; }
-.block { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--panel); box-shadow: 0 -3px 0 0 #ff9f43, -3px 0 0 0 #ff9f43, 3px 0 0 0 #ff9f43, 0 3px 0 0 #ff9f43; }
-.block p { margin: 0; flex: 1 1 auto; min-width: 0; }
-.block em { font-style: normal; color: #ff9f43; }
-.block .hash { color: #9be564; overflow-wrap: anywhere; }
-.block .prev { color: var(--ink); opacity: .7; }
-.block.next { opacity: .8; }
-.block.broken { opacity: .7; } .block.broken .hash { color: #ff6b6b; }
-.block .bar { margin-top: 8px; height: 6px; background: #151837; }
-.block .bar div { height: 100%; background: #ff9f43; }
+.cubes { display: flex; align-items: flex-start; overflow-x: auto; margin: 0 -4px 12px; padding: 0 4px 6px; scrollbar-width: thin; scrollbar-color: #ff9f43 var(--shadow); }
+.cube {
+  --k: 2px;                               /* size of a pixel of the drawing: 33 x 33 */
+  position: relative; flex: none; width: 100px; padding: 6px 0 0; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  font: inherit; font-size: 8px; line-height: 1.4; color: var(--ink); background: none; border: 0; text-align: center;
+}
+button.cube { cursor: pointer; }
+.cube canvas { position: relative; z-index: 1; display: block; width: calc(33 * var(--k)); height: calc(33 * var(--k)); image-rendering: pixelated; }
+.cube em { font-style: normal; color: #ff9f43; }
+.cube > span { opacity: .75; }
+.cube:not(:last-child)::after {           /* the link to the previous block */
+  content: ""; position: absolute; z-index: 0; top: calc(3px + 19 * var(--k)); left: calc(50% + 15 * var(--k)); width: calc(100% - 31 * var(--k)); height: 6px;
+  background: repeating-linear-gradient(90deg, #ffd9a8 0 6px, transparent 6px 8px);
+}
+.cube.next:not(:last-child)::after { opacity: .35; }
+.cube.broken:not(:last-child)::after { background: repeating-linear-gradient(90deg, #ff6b6b 0 4px, transparent 4px 12px); }
+.cube.broken em { color: #ff6b6b; }
+.cube.next, .cube.old { opacity: .85; }
+.cube[aria-pressed=true]::before { content: ""; position: absolute; top: 0; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--accent); border-bottom: 0; }
+.cube[aria-pressed=true] em { color: var(--accent); }
+.cube:focus-visible { outline: 3px solid #fff; outline-offset: -2px; }
+.block-card { padding: 12px; background: var(--panel); box-shadow: 0 -3px 0 0 #ff9f43, -3px 0 0 0 #ff9f43, 3px 0 0 0 #ff9f43, 0 3px 0 0 #ff9f43; }
+.block-card.broken { box-shadow: 0 -3px 0 0 #ff6b6b, -3px 0 0 0 #ff6b6b, 3px 0 0 0 #ff6b6b, 0 3px 0 0 #ff6b6b; }
+.block-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.block-top em { flex: 1 1 auto; font-size: 11px; color: #ff9f43; }
+.block-top .small:first-child { order: 1; } .block-top .small:last-child { order: 2; }
+.block-top .small:disabled { opacity: .4; cursor: default; }
+.block-top canvas { image-rendering: pixelated; }
+.block-card table { width: 100%; border-collapse: collapse; }
+.block-card td { padding: 2px 0; vertical-align: top; }
+.block-card td:first-child { padding-right: 14px; white-space: nowrap; color: #ffd9a8; }
+.block-card td:last-child { width: 100%; }
+.block-card .hash { overflow-wrap: anywhere; } .block-card .hash b { font-weight: normal; color: #9be564; }
+.block-card .state { margin-top: 8px; color: #9be564; } .block-card.broken .state, .block-card.broken .hash b { color: #ff6b6b; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 14px 0 0; }
+.facts > div { flex: 1 1 140px; padding: 8px; text-align: center; line-height: 1.6; background: #151837; }
+.facts em { display: block; font-size: 10px; }
 .help-body .note.good { color: #9be564; } .help-body .note.bad { color: #ff6b6b; }
+@media (max-height: 500px) { .cube { --k: 1.5px; } .block-card { padding: 8px 10px; } .block-top { margin-bottom: 6px; } }
+@media (max-width: 480px) { .block-top { flex-wrap: wrap; } .block-top .small { flex: 1 1 0; justify-content: center; } .block-top em { flex: 1 1 60%; } }

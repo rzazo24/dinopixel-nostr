@@ -113,29 +113,76 @@ function drawBlock(x, y, s) {                            // the block being fill
   if (chainFlash > 0 && !paused) chainFlash--;
 }
 
-/* ---------- its screen: a tab inside Logros ---------- */
+/* ---------- the explorer: a tab inside Logros ---------- */
+// A row of cubes, the newest first after the one being filled, and the card of the chosen one. It only reads the chain.
+let chainSel = 0;                                        // height of the chosen block
+const blockEl = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k !== null)); return e; };
+function agoText(t) {                                    // seconds since 1970 -> "hace 5 min"
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - t), [n, u] = s < 60 ? [0, ''] : s < 3600 ? [s / 60, 'min'] : s < 86400 ? [s / 3600, 'h'] : [s / 86400, 'd'];
+  return u ? L('hace ', '') + num(Math.floor(n)) + ' ' + u + L('', ' ago') : L('ahora', 'now');
+}
+const spanText = (s) => (s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' d');
+const CUBE = 28, CUBE_D = 5;                             // front face and depth, in pixels of the drawing
+function cubeCanvas(kind, img, fill) {                   // kind: 'ok', 'bad', 'next' (fill: 0-1) or 'old'
+  const c = document.createElement('canvas'), g = c.getContext('2d'), S = CUBE, D = CUBE_D;
+  const [face, top, side] = { ok: ['#ff9f43', '#ffc98a', '#b8641c'], bad: ['#c23b32', '#ff8a80', '#7a1f1a'], next: ['#3a3f7a', '#565ca6', '#23264d'], old: ['#4a4f86', '#666cab', '#2d315f'] }[kind];
+  c.width = S + D; c.height = S + D;
+  for (let i = 0; i < D; i++) {                          // top and right sides, one step per pixel
+    g.fillStyle = top; g.fillRect(D - i, i, S, 1);
+    g.fillStyle = side; g.fillRect(S + D - 1 - i, i, 1, S);
+  }
+  g.fillStyle = face; g.fillRect(0, D, S, S);
+  if (kind === 'next') { const f = Math.round(S * fill); g.fillStyle = '#ff9f43'; g.fillRect(0, D + S - f, S, f); }
+  g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(0, D, S, 1); g.fillRect(0, D, 1, S);
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, D + S - 1, S, 1); g.fillRect(S - 1, D, 1, S);
+  if (img) g.drawImage(img, Math.floor((S - img.width) / 2), D + Math.floor((S - img.height) / 2));
+  return c;
+}
+const blockFace = (id, cell) => spriteCanvas(ANIMALS.find((a) => a.id === id).frames[0], cell);
+function blockCard(h, bad, go) {                         // everything about one block
+  const i = h - chain.base - 1, [, a, s, t, nonce, x] = chain.blocks[i], prev = i ? chain.blocks[i - 1][5] : chain.prev, broken = bad && h >= bad;
+  const jump = (to, icon, text) => { const b = blockEl('button', 'small', text); b.type = 'button'; b.dataset.go = icon; b.disabled = to <= chain.base || to > chainTip(); b.addEventListener('click', () => go(to)); return b; };
+  const hash = (v) => blockEl('span', 'hash', blockEl('b', '', v.slice(0, BLOCK_ZEROS.length)), v.slice(BLOCK_ZEROS.length));
+  const rows = [
+    [L('Minado', 'Mined'), new Date(t * 1000).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' (' + agoText(t) + ')'],
+    [L('Animal', 'Animal'), ANIMALS.find((y) => y.id === a).name],
+    ...(s ? [[L('Puntos', 'Points'), num(s)]] : []),
+    [L('Monedas', 'Coins'), L('de la ', '') + num((h - 1) * BLOCK_COINS + 1) + L(' a la ', ' to ') + num(h * BLOCK_COINS)],
+    [L('Intentos', 'Tries'), num(nonce + 1) + L(' hasta dar con ', ' until hitting ') + BLOCK_ZEROS],
+    ['Hash', hash(x)],
+    [L('Anterior', 'Previous'), prev === ZERO_HASH ? L('Ninguno: es el primero de la cadena', 'None: it is the first of the chain') : hash(prev)],
+  ];
+  const tbl = blockEl('table', '');
+  rows.forEach(([k, v]) => { const tr = tbl.insertRow(); tr.insertCell().append(k); tr.insertCell().append(v); });
+  return blockEl('div', 'block-card' + (broken ? ' broken' : ''),
+    blockEl('div', 'block-top', jump(h + 1, 'newer', L('< Siguiente', '< Next')), blockFace(a, 2), blockEl('em', '', L('Bloque #', 'Block #') + num(h)), jump(h - 1, 'older', L('Anterior >', 'Previous >'))),
+    tbl, blockEl('p', 'state', broken ? L('No encaja con la cadena', 'It does not fit the chain') : L('Comprobado: encaja con el anterior', 'Checked: it fits the previous one')));
+}
 function renderChain(body) {
   chainFlush();
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const tip = chainTip(), full = (zenStats ? JSON.parse(zenStats).coins : stats.coins) % BLOCK_COINS, bad = chainCheck();
-  const box = el('div', 'blocks'), next = el('div', 'block next'), np = el('p');
-  const bar = el('div', 'bar'), fill = el('div'); fill.style.width = Math.floor(100 * full / BLOCK_COINS) + '%'; bar.appendChild(fill);
-  np.append(el('em', '', L('Bloque #', 'Block #') + num(tip + 1)), el('br'), L('Llenándose: ', 'Filling up: ') + full + ' / ' + BLOCK_COINS + L(' monedas', ' coins'), bar);
-  next.appendChild(np); box.appendChild(next);
-  [...chain.blocks].reverse().forEach(([h, a, s, t, , x], i, all) => {
-    const b = el('div', 'block' + (bad && h >= bad ? ' broken' : '')), p = el('p'), prev = all[i + 1] ? all[i + 1][5] : chain.prev, cut = (v) => v.slice(0, 10) + '…' + v.slice(-6);
-    p.append(el('em', '', L('Bloque #', 'Block #') + num(h)), el('br'),
-      new Date(t * 1000).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + (s ? ' - ' + num(s) + L(' puntos', ' points') : ''), el('br'),
-      el('span', 'hash', cut(x)), el('br'), el('span', 'hash prev', (prev === ZERO_HASH ? L('Primero de la cadena', 'First of the chain') : L('Anterior ', 'Previous ') + cut(prev))));
-    p.title = x;
-    b.append(spriteCanvas(ANIMALS.find((y) => y.id === a).frames[0], 2), p); box.appendChild(b);
+  const tip = chainTip(), full = (zenStats ? JSON.parse(zenStats).coins : stats.coins) % BLOCK_COINS, bad = chainCheck(), list = [...chain.blocks].reverse();
+  const note = (text, cls) => blockEl('p', 'note' + (cls ? ' ' + cls : ''), text);
+  const strip = blockEl('div', 'cubes'), card = blockEl('div', '');
+  const label = (top, low) => [blockEl('em', '', top), blockEl('span', '', low)];
+  strip.append(blockEl('div', 'cube next', cubeCanvas('next', null, full / BLOCK_COINS), ...label('#' + num(tip + 1), full + ' / ' + BLOCK_COINS)));
+  const go = (h) => {
+    chainSel = h;
+    strip.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
+    card.replaceChildren(blockCard(h, bad, (to) => { const f = document.activeElement && document.activeElement.dataset.go; go(to); slideTo(strip, '[aria-pressed=true]'); const b = f && card.querySelector('[data-go=' + f + ']'); if (b) b.focus(); }));
+  };
+  list.forEach(([h, a, , t]) => {
+    const b = blockEl('button', 'cube' + (bad && h >= bad ? ' broken' : ''), cubeCanvas(bad && h >= bad ? 'bad' : 'ok', blockFace(a, 1)), ...label('#' + num(h), agoText(t)));
+    b.type = 'button'; b.dataset.h = h; b.addEventListener('click', () => go(h)); strip.append(b);
   });
-  const note = (text, cls) => el('p', 'note' + (cls ? ' ' + cls : ''), text);
+  if (chain.base) strip.append(blockEl('div', 'cube old', cubeCanvas('old'), ...label(chain.base > 1 ? '#1-' + num(chain.base) : '#1', L('sin detalles', 'no details'))));
+  const gaps = chain.blocks.slice(1).map((b, i) => b[3] - chain.blocks[i][3]).filter((s) => s > 0), fact = (k, v) => blockEl('div', '', blockEl('em', '', v), k);
+  const facts = list.length ? blockEl('div', 'facts', fact(L('último bloque', 'latest block'), agoText(list[0][3])), ...(gaps.length ? [fact(L('el más rápido', 'the fastest'), spanText(Math.min(...gaps)))] : []), fact(L('intentos de media', 'tries on average'), num(Math.round(list.reduce((n, b) => n + b[4] + 1, 0) / list.length)))) : null;
+  if (list.length) go(chainSel > chain.base && chainSel <= tip ? chainSel : tip);
   body.replaceChildren(
+    strip,
+    ...(list.length ? [card, facts, bad ? note(L('La cadena está rota en el bloque #', 'The chain is broken at block #') + num(bad) + '.', 'bad') : note(L('Cadena comprobada: todo encaja.', 'Chain checked: everything fits.'), 'good')] : []),
     note(L('Cada ' + BLOCK_COINS + ' monedas que recoges cierran un bloque, enlazado con el anterior por su hash. Es un adorno: tus monedas siguen en el monedero.', 'Every ' + BLOCK_COINS + ' coins you collect seal a block, linked to the previous one by its hash. It is just for show: your coins stay in your wallet.')),
-    ...(chain.blocks.length ? [bad ? note(L('La cadena está rota en el bloque #', 'The chain is broken at block #') + num(bad) + '.', 'bad') : note(L('Cadena comprobada: todo encaja.', 'Chain checked: everything fits.'), 'good')] : []),
-    box,
-    ...(chain.base ? [note(chain.blocks.length ? L('Los bloques #1 a #' + num(chain.base) + ' también cuentan, sin detalles.', 'Blocks #1 to #' + num(chain.base) + ' count too, without details.') : L('Ya tienes ' + num(chain.base) + ' bloques por las monedas que habías recogido. Los nuevos saldrán aquí.', 'You already have ' + num(chain.base) + ' blocks from the coins you had collected. New ones will show up here.'))] : []),
+    ...(chain.base ? [note(list.length ? L('Los bloques #1 a #' + num(chain.base) + ' también cuentan, sin detalles.', 'Blocks #1 to #' + num(chain.base) + ' count too, without details.') : L('Ya tienes ' + num(chain.base) + ' bloques por las monedas que habías recogido. Los nuevos saldrán aquí.', 'You already have ' + num(chain.base) + ' blocks from the coins you had collected. New ones will show up here.'))] : []),
     note(L('Son monedas de juego: no valen dinero ni se pueden cambiar por nada fuera de él.', 'These are game coins: they are worth no money and cannot be exchanged for anything outside the game.')));
   return tip;
 }

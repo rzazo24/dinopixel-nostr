@@ -231,7 +231,7 @@ function renderAch() {
   });
   achBody.appendChild(grid);
 }
-function openAch() { achTab = 'ach'; renderAchOrStats(); achEl.hidden = false; $('ach-close').focus(); }
+function openAch() { achTab = 'ach'; chainSel = 0; renderAchOrStats(); achEl.hidden = false; $('ach-close').focus(); }
 function closeAch() { achEl.hidden = true; (inGame ? $('resume') : $('ach-btn')).focus(); }
 $('ach-btn').addEventListener('click', openAch);
 $('ach-btn2').addEventListener('click', openAch);

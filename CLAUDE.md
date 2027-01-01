@@ -58,6 +58,7 @@ one-liners, short trailing `//` comments, English comments, Spanish file headers
 
 - **Blocks** ([js/chain.js](js/chain.js)): decoration over `stats.coins` (one block every 21); they never give or take coins. Hashing goes in bites of
   300 tries so no frame is late: do not turn it into real mining (battery, ad blockers) and do not give the coins a name or a value.
+  The explorer (`renderChain`, a tab in Achievements) only reads the chain.
 
 ## Translations
 
