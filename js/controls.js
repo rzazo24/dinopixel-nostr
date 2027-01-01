@@ -112,7 +112,8 @@ async function goFs() {
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (req && !installed && !inFs()) await req.call(el, { navigationUI: 'hide' });
   } catch { /* not allowed or unsupported (iOS Safari): the stage still fills the window */ }
-  try { await screen.orientation.lock('landscape'); } catch { /* only works in fullscreen / installed PWA on Android */ }
+  const hold = race ? 'landscape' : { up: 'portrait', side: 'landscape' }[store.get('dp-hold', '')];
+  try { if (hold) await screen.orientation.lock(hold); else screen.orientation.unlock(); } catch { /* only works in fullscreen / installed PWA on Android */ }
 }
 function leaveFs() {
   try { if (inFs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* ignore */ }
@@ -138,18 +139,21 @@ function setPaused(v) {
   refreshShare();
   if (paused) stopMusic(0.12); else if (inGame && state === 'running') startMusic(false);
   $('fs').hidden = inFs() || installed;
+  $('hold').hidden = !canTurn || !!race;
+  $('hold').querySelector('span').textContent = upright ? L('Jugar en horizontal', 'Play sideways') : L('Jugar en vertical', 'Play upright');
   $('pace2').hidden = !!race;                            // in the race of the day everybody runs at the same speed
 }
 function enterGame() {
   inGame = true;
   menu.hidden = true;
   stage.hidden = false;
+  sideOnly = !!race; resize();
   goFs().then(resize);
   resize();
   reset();
   state = 'ready';
   setPaused(false);
-  if (isPortraitTouch()) setPaused(true);
+  if (mustTurn()) setPaused(true);
 }
 function exitGame() {
   inGame = false;
@@ -164,9 +168,15 @@ function exitGame() {
   refreshPicker();
   $('play').focus();
 }
-const portraitTouch = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
-const isPortraitTouch = () => portraitTouch.matches;
-portraitTouch.addEventListener('change', () => { if (inGame && portraitTouch.matches) setPaused(true); });
+const mustTurn = () => portraitTouch.matches && sideOnly;
+portraitTouch.addEventListener('change', () => {          // turned half way: the view changes, so it waits for you
+  if (!inGame) return;
+  resize();
+  if (state === 'running' || mustTurn()) setPaused(true); else if (state === 'ready') setPaused(false);
+});
+// It is played the way the phone is held. Where the page can fix that (Android), the pause menu has a button to choose, whatever the phone's own lock says.
+const canTurn = !fine && !!(window.screen && screen.orientation && screen.orientation.lock);
+$('hold').addEventListener('click', async () => { store.set('dp-hold', upright ? 'side' : 'up'); await goFs(); resize(); setPaused(true); });
 window.addEventListener('resize', resize);
 document.addEventListener('fullscreenchange', () => { resize(); if (inGame && !inFs()) setPaused(true); });
 document.addEventListener('webkitfullscreenchange', () => { resize(); if (inGame && !inFs()) setPaused(true); });

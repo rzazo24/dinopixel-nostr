@@ -43,7 +43,8 @@ function startClimb() {
 }
 const clX = (p) => p.x + (p.amp ? p.amp * Math.sin(maze.clock * p.v + p.ph) : 0);
 function clPop(text, color) { maze.pops.push({ text, color, x: maze.me.x - 0.5, y: -maze.me.y, t: 50 }); }   // (drawPops counts downwards, from the middle of a cell)
-const clCell = () => Math.max(8, Math.floor(Math.min((H - 62) / CL_ROWS, (W - insetL - insetR - 100) / CL_COLS)));   // (100: the height and the hearts on the left, the gauge on the right)
+const clRows = () => (upright ? 20 : CL_ROWS);              // how much of it is seen: upright, far more
+const clBox = () => stageBox(CL_COLS, clRows(), 62, 100, 60), clCell = () => clBox().c;   // (100: the height and the hearts on the left, the gauge on the right)
 function clLand(p) {
   const e = maze.me;
   e.y = p.y; e.sq = 8; maze.base = Math.max(maze.base, p.y);
@@ -87,16 +88,16 @@ const SPRING_IMGS = [['.rrrrrr.', '.w....w.', '..wwww..', '.w....w.', '..wwww..'
 function drawClimb() {
   const pal = { ...DAY, ...BIOMES[biome].day }, rock = mix(pal.hill2, '#1b1b3a', 0.45), back = mix(rock, '#0c0c20', 0.55), brick = mix(back, '#ffffff', 0.05), firm = mix(pal.ground, '#ffffff', 0.35), under = mix(pal.ground, '#000000', 0.45), weak = '#b5793f';
   ctx.fillStyle = mix('#12132b', '#000000', 0.35); ctx.fillRect(0, 0, W, H);
-  const c = clCell(), fw = c * CL_COLS, fh = c * CL_ROWS, x0 = Math.round(insetL + (W - insetL - insetR - fw) / 2), y0 = Math.round(50 + (H - 58 - fh) / 2), e = maze.me;
+  const { c, fw, fh, x0: mid, y0 } = clBox(), x0 = mid - (upright ? 12 : 0), rows = clRows(), e = maze.me, big = upright ? 1.5 : 1;
   const sx = (x) => Math.round(x0 + x * c), sy = (y) => Math.round(y0 + fh - (y - maze.cam) * c);
   ctx.fillStyle = rock; ctx.fillRect(x0 - 6, y0 - 4, fw + 12, fh + 8);
   ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, fw, fh); ctx.clip();
   ctx.fillStyle = back; ctx.fillRect(x0, y0, fw, fh);
   ctx.fillStyle = brick;                                 // the far wall goes by at half the speed
-  for (let n = Math.floor(maze.cam / 2); n < maze.cam / 2 + CL_ROWS + 1; n++) for (let i = 0; i < 4; i++) ctx.fillRect(sx((n * 5.3 + i * 4 + 60) % (CL_COLS + 1.5) - 1.5), Math.round(y0 + fh - (n - maze.cam / 2) * c), Math.round(c * 1.5), Math.round(c * 0.4));
+  for (let n = Math.floor(maze.cam / 2); n < maze.cam / 2 + rows + 1; n++) for (let i = 0; i < 4; i++) ctx.fillRect(sx((n * 5.3 + i * 4 + 60) % (CL_COLS + 1.5) - 1.5), Math.round(y0 + fh - (n - maze.cam / 2) * c), Math.round(c * 1.5), Math.round(c * 0.4));
   const th = Math.max(5, Math.round(c * 0.32));
   maze.plats.forEach((p) => {
-    if (p.y < maze.cam - 1 || p.y > maze.cam + CL_ROWS + 1) return;
+    if (p.y < maze.cam - 1 || p.y > maze.cam + rows + 1) return;
     const w = Math.round(p.w * c), x = sx(clX(p)) - (w >> 1), y = sy(p.y);
     if (p.kind === 'goal') { for (let i = 0; i * 8 < w; i++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (i + j) % 2 ? '#1b1b2b' : '#ffffff'; ctx.fillRect(x + i * 8, y + j * 8, 8, 8); } return; }
     if (p.gone > 0) {                                    // its two halves fall; before growing back it blinks
@@ -112,7 +113,7 @@ function drawClimb() {
     if (p.kind === 'move') { ctx.fillStyle = '#ffffff'; [[4, 1], [w - 6, -1]].forEach(([k, d]) => { ctx.fillRect(x + k, y + (th >> 1) - 1, 2, 3); ctx.fillRect(x + k + d * 2, y + (th >> 1) - 2, 2, 5); }); }   // an arrow at each end
     if (p.kind === 'spring') { const s = Math.round(c * 0.85); blit(SPRING_IMGS[p.sprung > 7 ? 1 : 0], x + ((w - s) >> 1), y - Math.round(s * 0.625), s, Math.round(s * 0.7)); }
   });
-  maze.coins0.forEach((o) => blit(COINS[Math.floor(flapT / 10) % 2], sx(o.x) - 7, sy(o.y) - 7, 14, 14));
+  maze.coins0.forEach((o) => blit(COINS[Math.floor(flapT / 10) % 2], sx(o.x) - 7 * big, sy(o.y) - 7 * big, 14 * big, 14 * big));
   const lk = lookOf(animal), sz = Math.max(16, Math.floor(c * 0.9 / 8) * 8);
   if (maze.end !== 'hit') {
     const flat = e.sq > 0 && maze.intro <= 0 ? Math.round(sz * 0.12) : 0, th2 = sz * (SP + lk.pad) / SP;   // a little squash on each bounce
@@ -132,8 +133,9 @@ function drawClimb() {
   ctx.restore();
   // on the left the height and the hearts; on the right the whole shaft, with you, the lava and the top
   const mx = Math.round((insetL + x0 - 6) / 2), gx = Math.min(W - insetR - 14, x0 + fw + 20), at = (y) => Math.round(y0 + fh - Math.max(0, Math.min(1, y / CL_GOAL)) * fh);
-  pixText(String(maze.top), mx, y0 + 4, 3, 'center', '#ffd23f'); pixText('/' + CL_GOAL, mx, y0 + 30, 2, 'center', '#e8e8ff');
-  for (let i = 0; i < maze.lives; i++) blit(PERK_IMGS.second, mx - 9, y0 + 54 + i * 22, 18, 18);
+  if (upright) stageRow(y0, null, maze.top, CL_GOAL, maze.lives);
+  else { pixText(String(maze.top), mx, y0 + 4, 3, 'center', '#ffd23f'); pixText('/' + CL_GOAL, mx, y0 + 30, 2, 'center', '#e8e8ff'); }
+  if (!upright) for (let i = 0; i < maze.lives; i++) blit(PERK_IMGS.second, mx - 9, y0 + 54 + i * 22, 18, 18);
   ctx.fillStyle = '#000000'; ctx.fillRect(gx - 4, y0 - 2, 8, fh + 4); ctx.fillStyle = '#3a3c5e'; ctx.fillRect(gx - 2, y0, 4, fh);
   ctx.fillStyle = '#ff6a1a'; ctx.fillRect(gx - 2, at(maze.lava), 4, y0 + fh - at(maze.lava));
   ctx.fillStyle = '#ffffff'; ctx.fillRect(gx - 5, y0 - 2, 10, 3); ctx.fillStyle = '#ffd23f'; ctx.fillRect(gx - 6, at(e.y) - 3, 12, 5);

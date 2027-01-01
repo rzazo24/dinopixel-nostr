@@ -32,6 +32,9 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
 - Race of the day ([js/race.js](js/race.js), `raceOf` in rules.mjs, tables `races`, `race_tries`, `race_runs`): seed and animal come from the server's secret and the
   day. While `race` is set, read the shop through `gearOf` / `upgNow`, never `upg` directly. Its seed must not leave in a link (sharing gives `/?race`), and
   its results are not for the ranking nor for Nostr. The bunker's check of notes must also allow that link.
+- Upright phones ([js/canvas.js](js/canvas.js)): `upright` is set in `resize()`; the world keeps its width (~560) and `GROUND` is no longer `H - 40`, so never use `GROUND` as "the height of the
+  sky" in the rules (`SKY()` in engine.js). HUD and messages go inside `ui(fn)`, where W, H, K and GROUND are those of bigger px. Stages get their place from `stageBox` (maze.js); the maze and
+  the chicks are only drawn turned (`turned()`, and `mazeDir` turns the swipes). Nothing may be seen sooner upright than sideways in the run.
 - Changes are made only in this game: dinopixel-game (the original) is not modified from here.
 - Names and pictures come from strangers' profiles: always text nodes, always `cleanName`, pictures only through `/avatar`.
 - The CSP lives in [deploy/dino.caddy.template](deploy/dino.caddy.template) and the tests apply it: no inline scripts, nothing from other origins.

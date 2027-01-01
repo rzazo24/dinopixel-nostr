@@ -142,14 +142,13 @@ function updateChicks(dt) {
 function drawChicks() {
   const B = BIOMES[biome], pal = { ...DAY, ...B.day }, floor = mix(pal.hill2, '#1b1b3a', 0.3), alt = mix(floor, '#ffffff', 0.06), fence = mix(pal.lip, '#1b1b3a', 0.2);
   ctx.fillStyle = mix('#12132b', '#000000', 0.35); ctx.fillRect(0, 0, W, H);
-  const top = 50, c = Math.max(8, Math.floor(Math.min((H - top - 12) / CK_ROWS, (W - insetL - insetR - 92) / CK_COLS)));   // (92: the count fits on the left)
-  const fw = c * CK_COLS, fh = c * CK_ROWS, x0 = Math.round(insetL + (W - insetL - insetR - fw) / 2), y0 = Math.round(top + (H - top - 8 - fh) / 2);
-  const cx = (x) => Math.round(x0 + (x + 0.5) * c), cy = (y) => Math.round(y0 + (y + 0.5) * c), s = Math.round(c * 0.62);
+  const turn = turned(), cols = turn ? CK_ROWS : CK_COLS, rows = turn ? CK_COLS : CK_ROWS, { c, fw, fh, x0, y0 } = stageBox(cols, rows, 62, 92);   // (92: the count fits on the left)
+  const at = (x, y) => (turn ? [Math.round(x0 + (y + 0.5) * c), Math.round(y0 + (CK_COLS - 0.5 - x) * c)] : [Math.round(x0 + (x + 0.5) * c), Math.round(y0 + (y + 0.5) * c)]), s = Math.round(c * 0.62), big = upright ? 1.5 : 1;
   ctx.fillStyle = fence; ctx.fillRect(x0 - 4, y0 - 4, fw + 8, fh + 8);
-  for (let y = 0; y < CK_ROWS; y++) for (let x = 0; x < CK_COLS; x++) { ctx.fillStyle = (x + y) % 2 ? floor : alt; ctx.fillRect(x0 + x * c, y0 + y * c, c, c); }
-  maze.blocks.forEach(([x, y]) => { const img = OBST[B.obs[(x + y) % B.obs.length]] || cactusImg, h = c - 2, w = Math.round(h * img.width / img.height); blit(img, cx(x) - (w >> 1), y0 + y * c, w, h); });
-  maze.food.forEach((o) => blit(COINS[Math.floor(flapT / 10) % 2], cx(o.x) - 7, cy(o.y) - 7, 14, 14));
-  const chick = (x, y, step, face, hop = 0) => { ctx.save(); ctx.translate(cx(x), 0); ctx.scale(face, 1); blit(CHICK_IMGS[step], -(s >> 1), cy(y) - (s >> 1) - hop, s, s); ctx.restore(); };
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { ctx.fillStyle = (x + y) % 2 ? floor : alt; ctx.fillRect(x0 + x * c, y0 + y * c, c, c); }
+  maze.blocks.forEach(([x, y]) => { const img = OBST[B.obs[(x + y) % B.obs.length]] || cactusImg, h = c - 2, w = Math.round(h * img.width / img.height), [px, py] = at(x, y); blit(img, px - (w >> 1), py - (c >> 1), w, h); });
+  maze.food.forEach((o) => { const [px, py] = at(o.x, o.y); blit(COINS[Math.floor(flapT / 10) % 2], px - 7 * big, py - 7 * big, 14 * big, 14 * big); });
+  const chick = (x, y, step, face, hop = 0) => { const [px, py] = at(x, y); ctx.save(); ctx.translate(px, 0); ctx.scale(face, 1); blit(CHICK_IMGS[step], -(s >> 1), py - (s >> 1) - hop, s, s); ctx.restore(); };
   maze.out.forEach((o, i) => {
     const k = Math.max(0, o.t) / CK_RUN;                 // running away, or waiting with a little hop now and then
     if (k > 0) chick(o.x + (o.fx - o.x) * k, o.y + (o.fy - o.y) * k, Math.floor(flapT / 4) % 2, o.x < o.fx ? -1 : 1);
@@ -158,19 +157,23 @@ function drawChicks() {
   const go = maze.me.dx || maze.me.dy;
   for (let i = maze.n - 1; i >= 0; i--) {
     const [x, y] = ckPos(i), to = i ? maze.body[i - 1] : maze.me, b = maze.body[i];
-    if (to.x !== b.x) b.face = Math.sign(to.x - b.x);
-    chick(x, y, go ? (Math.floor(flapT / 6) + i) % 2 : 0, b.face || maze.me.face);
+    const k = turn ? 'y' : 'x'; if (to[k] !== b[k]) b.face = Math.sign(to[k] - b[k]);
+    chick(x, y, go ? (Math.floor(flapT / 6) + i) % 2 : 0, b.face || (turn ? maze.me.faceY || 1 : maze.me.face));
   }
-  const lk = lookOf(animal), [hx, hy] = mzPos(maze.me), ex = hx + maze.me.ox, ey = hy + maze.me.oy, sz = c >= 20 ? 24 : 16;
-  ctx.save(); ctx.translate(cx(ex), 0); ctx.scale(maze.me.face, 1);
-  blit(lk.frames[go ? Math.floor(flapT / 6) % 2 : 0], -sz / 2, cy(ey) + sz / 2 - sz * (SP + lk.pad) / SP, sz, sz * (SP + lk.pad) / SP);
+  const lk = lookOf(animal), [hx, hy] = mzPos(maze.me), ex = hx + maze.me.ox, ey = hy + maze.me.oy, sz = spriteSize(c), [px, py] = at(ex, ey);
+  if (maze.me.dy) maze.me.faceY = maze.me.dy;
+  ctx.save(); ctx.translate(px, 0); ctx.scale(turn ? maze.me.faceY || 1 : maze.me.face, 1);
+  blit(lk.frames[go ? Math.floor(flapT / 6) % 2 : 0], -sz / 2, py + sz / 2 - sz * (SP + lk.pad) / SP, sz, sz * (SP + lk.pad) / SP);
   ctx.restore();
   const b = maze.bird;
-  if (b && b.warn > 0 && b.warn < CK_WARN && maze.intro <= 0) { if (Math.floor(b.warn / 8) % 2) pixText('!', b.dir > 0 ? x0 + 10 : x0 + fw - 10, cy(b.y) - 10, 3, 'center', '#ff6b6b'); }
-  else if (b && b.warn <= 0) { ctx.save(); ctx.translate(cx(b.x), 0); ctx.scale(-b.dir, 1); blit(swoopImgs[Math.floor(flapT / 8) % 2], -17, cy(b.y) - 11, 34, 22); ctx.restore(); }   // (the sprite looks left)
-  const mx = Math.round((insetL + x0 - 4) / 2);          // the count, on the left
-  blit(CHICK_IMGS[0], mx - 9, y0 + 4, 18, 18);
-  pixText(String(maze.n), mx, y0 + 28, 3, 'center', '#ffd23f'); pixText('/' + CK_GOAL, mx, y0 + 54, 2, 'center', '#e8e8ff');
+  if (b && b.warn > 0 && b.warn < CK_WARN && maze.intro <= 0) { if (Math.floor(b.warn / 8) % 2) { const [px, py] = at(b.dir > 0 ? 0 : CK_COLS - 1, b.y); pixText('!', turn ? px : b.dir > 0 ? x0 + 10 : x0 + fw - 10, py - 10, 3, 'center', '#ff6b6b'); } }
+  else if (b && b.warn <= 0) { const [px, py] = at(b.x, b.y); ctx.save(); ctx.translate(px, py); if (turn) ctx.rotate(-Math.PI / 2); ctx.scale(-b.dir, 1); blit(swoopImgs[Math.floor(flapT / 8) % 2], -17 * big, -11 * big, 34 * big, 22 * big); ctx.restore(); }   // (the sprite looks left)
+  if (upright) stageRow(y0, CHICK_IMGS[0], maze.n, CK_GOAL, 0);
+  else {
+    const mx = Math.round((insetL + x0 - 4) / 2);        // the count, on the left
+    blit(CHICK_IMGS[0], mx - 9, y0 + 4, 18, 18);
+    pixText(String(maze.n), mx, y0 + 28, 3, 'center', '#ffd23f'); pixText('/' + CK_GOAL, mx, y0 + 54, 2, 'center', '#e8e8ff');
+  }
   drawPops(x0, y0, c);
   stageHud([{ t: fine ? L('Muévete con las flechas', 'Move with the arrow keys') : L('Desliza el dedo hacia donde quieras ir', 'Swipe the way you want to go'), s: 2, gap: 2 },
     { t: L('Reúne ' + CK_GOAL + ' pollitos en fila', 'Gather ' + CK_GOAL + ' chicks in a line'), s: 2, gap: 2 }, { t: L('Si pisas la fila, se escapan', 'Step on the line and they run away'), s: 2, c: '#7fd0ff' }],

@@ -49,7 +49,7 @@ const airTime = async (script) => {
 try {
   /* ---- static / PWA files ---- */
   const man = await (await fetch(base + '/manifest.json')).json();
-  t.check('manifest is valid: fullscreen (no system bars) + landscape + start_url', man.display === 'fullscreen' && man.display_override[0] === 'fullscreen' && man.orientation === 'landscape' && man.start_url === './');
+  t.check('manifest is valid: fullscreen (no system bars), either way up, start_url', man.display === 'fullscreen' && man.display_override[0] === 'fullscreen' && man.orientation === 'any' && man.start_url === './');
   t.check('system bar color matches the menu (no light blue strips)', man.theme_color === '#1d2040' && /<meta name="theme-color" content="#1d2040">/.test(await (await fetch(base + '/index.html')).text()));
   const files = [...man.icons.map((i) => i.src), ...man.screenshots.map((i) => i.src), 'sw.js', 'og-image.png', 'fonts/press-start-2p.woff2'];
   const statuses = await Promise.all(files.map(async (f) => [f, (await fetch(`${base}/${f}`)).status]));
@@ -2663,6 +2663,73 @@ try {
   t.check('language: back to Spanish', (await ev(`localStorage.getItem('dp-lang')`)) === 'es' && (await ev(`document.querySelector('#play span').textContent`)) === 'JUGAR');
 
   t.check('no JavaScript errors anywhere', chrome.errors.length === 0, chrome.errors.slice(0, 3));
+  /* ---- upright phones ---- */
+  {
+    const size = async (width, height, mobile = true, scale = 3) => { await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: mobile }); await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile }); await sleep(250); };
+    const shown = (id) => ev(`getComputedStyle(document.getElementById('${id}')).display !== 'none' && !document.getElementById('${id}').hidden`);
+    await size(844, 390); await fresh(`localStorage.setItem('dp-tips', '0')`);
+    await click('play'); await sleep(300);
+    const lying = await ev(`({ W, ground: H - GROUND, up: upright, fly: flyH(), sky: SKY() })`);
+    await ev(`exitGame()`);
+    for (const [w, h, k] of [[390, 844, 3], [360, 800, 3], [430, 932, 3], [412, 915, 2.625], [412, 892, 3.5], [375, 667, 2], [320, 568, 2], [414, 896, 2], [360, 640, 2], [768, 1024, 2]]) {
+      await size(h, w, true, k); const side = await ev(`W`);
+      await size(w, h, true, k);
+      const r = await ev(`({ W, K, g: GROUND / H, up: upright, css: [parseFloat(canvas.style.width), innerWidth] })`);
+      t.check(`upright: a ${w}x${h} screen (x${k}) sees no more road than lying down, nor much less`, r.up && r.W <= side && r.W >= 515 && r.K >= 2 && r.g > 0.6 && r.g < 0.68 && Math.abs(r.css[0] - r.css[1]) < 3, [side, r]);
+    }
+    await size(390, 844);
+    t.check('upright: lying down nothing changes', !lying.up && lying.ground === 40 && lying.W > 600, lying);
+    t.check('upright: the menu title is clear of the corner buttons', await ev(`document.querySelector('h1').getBoundingClientRect().top >= Math.max(...[...document.querySelectorAll('.corner-left > *, .wallet')].map((x) => x.getBoundingClientRect().bottom))`));
+    await click('play'); await sleep(400);
+    t.check('upright: it starts without asking to turn the phone', !(await shown('rotate')) && !(await ev(`paused`)) && (await ev(`upright`)));
+    t.check('upright: the moves are the same', (await ev(`flyH()`)) === lying.fly && (await ev(`SKY()`)) >= 240 && (await ev(`SKY()`)) <= 300, [await ev(`SKY()`), lying]);
+    await tap(); await noObstacles(); await sleep(500);
+    t.check('upright: the texts are bigger and inside the screen', await ev(`(() => { const w = W * K / (K + 1); return __dp.textBoxes.length > 1 && __dp.textBoxes.every((b) => b.x >= 0 && b.x + b.w <= w + 1 && b.y >= 0); })()`), await ev(`__dp.textBoxes`));
+    t.check('upright: and the world is as it was after drawing them', await ev(`(() => { const a = [W, H, K, GROUND].join(); ui(() => 0); return a === [W, H, K, GROUND].join() && ui(() => K) === K + 1; })()`));
+    await size(844, 390);
+    t.check('upright: turning the phone half way pauses the run', (await ev(`paused`)) && !(await ev(`upright`)));
+    await ev(`setPaused(false)`); await size(390, 844);
+    t.check('upright: and turning it back too', (await ev(`paused`)) && (await ev(`upright`)));
+    await ev(`setPaused(false)`);
+    // the stages: they fit, and the two that are drawn turned are steered as they are seen
+    for (const k of ['maze', 'cross', 'chicks', 'climb', 'dig', 'eggs', 'memo']) {
+      await ev(`maze = null; STAGES['${k}'](); maze.intro = 0; 0`); await sleep(160);
+      const r = await ev(`(() => { const b = { maze: () => stageBox(MZ_ROWS, MZ_COLS, 58, 16), cross: () => stageBox(CR_NEAR, 2 * CR_ROWS - 1, 58, 16), chicks: () => stageBox(CK_ROWS, CK_COLS, 62, 92), climb: clBox, dig: () => stageBox(DG_COLS, DG_ROWS + 8, 62, 92), eggs: egBox,
+        memo: () => { const m = mmBox(); return { x0: m.x, y0: m.y, fw: m.cw * m.n, fh: m.ch * m.rows, c: m.cw }; } }['${k}'](); return { ...b, W, H, hud: hudBottom }; })()`);
+      t.check(`upright: ${k} fits, under the HUD`, r.x0 >= 0 && r.x0 + r.fw <= r.W && r.y0 >= 120 && r.y0 + r.fh <= r.H - 20 && r.fw > r.W * 0.75 && r.c >= 30, r);
+    }
+    await ev(`maze = null; STAGES.maze(); maze.intro = 0; maze.birds = []; maze.open.forEach((row, y) => row.forEach((_, x) => { if (x % 20 && y % 10) row[x] = true; })); mazeDir(0, -1); 0`); await sleep(350);
+    t.check('upright: in the maze, up is ahead', await ev(`maze.me.dx === 1 && !maze.me.dy`), await ev(`maze.me`));
+    await ev(`mazeDir(1, 0)`); await sleep(350);
+    t.check('upright: and right is right as it is seen', await ev(`maze.me.dy === 1 && !maze.me.dx`), await ev(`maze.me`));
+    await ev(`maze = null; STAGES.chicks(); maze.intro = 0; maze.blocks = []; mazeDir(-1, 0); 0`); await sleep(300);
+    t.check('upright: the chicks turn the same way', await ev(`maze.dir[1] === -1`), await ev(`maze.dir`));
+    await ev(`maze = null; STAGES.cross(); maze.intro = 0; maze.safe = 1e9; mazeDir(0, -1); 0`); await sleep(300);
+    t.check('upright: the crossing still goes up', (await ev(`maze.me.y`)) === 7, await ev(`maze.me`));
+    for (const step of [1, 2]) { await ev(`maze.step = ${step}; maze.me.x = ${step * 9}; 0`); await sleep(80); }
+    await ev(`maze = null; STAGES.memo(); maze.intro = 0; maze.peek = 0; 0`); await sleep(100);
+    t.check('upright: the pairs are in four columns and a tap turns over the one under the finger', await ev(`(() => { const b = mmBox(); mmTap(b.x + b.cw * 2.5, b.y + b.ch * 3.5); return b.n === 4 && b.rows === 4 && maze.open.join() === '14'; })()`), await ev(`maze.open`));
+    await ev(`maze = null; 0`);
+    // choosing how to hold it, where the page can fix it
+    await ev(`window.__lock = []; ScreenOrientation.prototype.lock = (o) => { __lock.push(o); return Promise.resolve(); }; setPaused(true)`);
+    t.check('upright: the pause menu offers to play sideways', (await shown('hold')) && /horizontal/.test(await text2('hold')));
+    await click('hold'); await sleep(200);
+    t.check('upright: the choice locks the screen and is kept in this device only', (await ev(`__lock.pop()`)) === 'landscape' && (await ev(`localStorage.getItem('dp-hold')`)) === 'side' && await ev(`CLOUD_SKIP.has('dp-hold')`));
+    const fits = await ev(`(() => { const r = [...document.querySelectorAll('#pause button')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()); return [Math.min(...r.map((x) => x.top)), Math.max(...r.map((x) => x.bottom)), innerHeight]; })()`);
+    t.check('upright: the pause menu fits', fits[0] >= 0 && fits[1] <= fits[2], fits);
+    await size(844, 390);
+    const fits2 = await ev(`(() => { setPaused(true); const r = [...document.querySelectorAll('#pause button')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()); return [Math.min(...r.map((x) => x.top)), Math.max(...r.map((x) => x.bottom)), innerHeight]; })()`);
+    t.check('upright: and lying down, with the new button, too', fits2[0] >= 0 && fits2[1] <= fits2[2] && /vertical/.test(await text2('hold')), fits2);
+    await ev(`exitGame()`); await size(390, 844);
+    // the race of the day is always run sideways
+    site.db.run('DELETE FROM race_tries');
+    await click('race-btn'); await chrome.waitFor(`!document.getElementById('race-go').hidden`, 6000); await click('race-go'); await chrome.waitFor(`inGame && !!__dp.race`, 6000); await sleep(300);
+    t.check('upright: the race of the day asks to turn the phone', (await shown('rotate')) && (await ev(`paused`)) && !(await ev(`upright`)) && (await ev(`__lock.pop()`)) === 'landscape');
+    await size(844, 390);
+    t.check('upright: and once turned it is ready to start', !(await shown('rotate')) && !(await ev(`paused`)) && (await ev(`state`)) === 'ready');
+    await ev(`exitGame()`);
+    await size(1000, 560, false, 1);
+  }
 } catch (e) {
   t.check('suite crashed: ' + e.message, false);
 }

@@ -438,20 +438,26 @@ the relay's Caddy, which validates before reloading. The first time it creates t
 the public one); data lives in `~/.local/share/dinopixel`. **Back up both**: without the key, published records can no longer be updated
 or deleted. [scripts/backup.sh](scripts/backup.sh) saves both (the key in the clear) and says how to restore them.
 
+## Upright or sideways
+
+On a phone you play the way you hold it. Upright you see the same width of road as sideways (a little less, never more), with more sky above and the ground below for your thumb; jumps, speed and points
+are the same. The maze and the chicks are drawn a quarter turn round, on the same course. If you turn the phone half way through a run, it pauses. On Android the pause menu has a button to choose,
+even with rotation locked. The race of the day is always run sideways, so that everybody sees the same.
+
 ## PWA: releasing a new version
 
 The service worker stores the files in a named cache. For players to get a change and see the **"New version"**
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v16';   // -> 'dinopixel-nostr-v17', ...
+const CACHE = 'dinopixel-nostr-v17';   // -> 'dinopixel-nostr-v18', ...
 ```
 
 Install notes:
 
-- **Android (Chrome):** ⋮ menu → *Install app*. It opens in landscape and fullscreen, with no status bar or system buttons. If it was already installed, Chrome updates the app by itself within a day or so; to see it now, uninstall and install it again.
+- **Android (Chrome):** ⋮ menu → *Install app*. It opens fullscreen, with no status bar or system buttons. If it was already installed, Chrome updates the app by itself within a day or so; to see it now, uninstall and install it again.
 - **iPhone/iPad:** Safari → Share → *Add to Home Screen*. iOS doesn't allow locking the orientation or vibrating;
-  if the phone is upright, the game asks you to turn it.
+  with the phone upright you play upright, except for the race of the day, which asks you to turn it.
 - If you had installed an old version as a shortcut, delete it and install it again.
 
 ## Structure

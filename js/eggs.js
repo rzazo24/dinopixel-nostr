@@ -33,7 +33,8 @@ function startEggs() {
     n: 0, right: 0, held: 0, lives: EG_LIVES, safe: 0, dir: 0, tx: null, me: { x: EG_COLS / 2, y: 0, face: 1, go: false },
   });
 }
-const egCell = () => Math.max(8, Math.floor(Math.min((H - 62) / EG_ROWS, (W - insetL - insetR - 92) / EG_COLS)));   // (92: the count and the hearts fit on the left)
+const egRows = () => (upright ? EG_ROWS + 7 : EG_ROWS), egBase = () => (upright ? 3.7 : 0.7);   // upright: more sky above and more ground below
+const egBox = () => stageBox(EG_COLS, egRows(), 62, 92), egCell = () => egBox().c;   // (92: the count and the hearts fit on the left)
 function egPop(text, color) { maze.pops.push({ text, color, x: maze.me.x - 0.5, y: EG_ROWS - 3.8, t: 50 }); }
 function egCatch(o) {
   if (o.kind === 'coin') { mzScore(COIN_POINTS); earnCoins(coinValue({})); maze.coins++; egPop('+' + COIN_POINTS, '#ffd23f'); sfx.coin(); return true; }
@@ -79,15 +80,15 @@ const EGG_IMGS = [{ w: '#fff6e0', d: '#d8c49a' }, { w: '#ffd23f', d: '#c98a1a' }
 const BASKET_IMG = sprite(['bbbbbbbbbbbb', 'dbdbdbdbdbdb', '.bdbdbdbdbd.', '.dbdbdbdbdb.', '..bbbbbbbb..'], { b: '#c98a4a', d: '#8a5526' });
 const NEST_IMG = sprite(['s.ss......ss.s', 'ssdssssssssdss', '.sdssdssdssds.', '..ssdssssdss..', '...ssssssss...'], { s: '#d8b05a', d: '#8a6428' });
 function drawEggs() {
-  const pal = { ...DAY, ...BIOMES[biome].day }, c = egCell(), fw = c * EG_COLS, fh = c * EG_ROWS, e = maze.me, hen = ANIMALS.find((a) => a.id === 'chick').frames;
+  const pal = { ...DAY, ...BIOMES[biome].day }, { c, fw, fh, x0, y0 } = egBox(), e = maze.me, big = upright ? 1.5 : 1, hen = ANIMALS.find((a) => a.id === 'chick').frames;
   ctx.fillStyle = mix('#12132b', '#000000', 0.35); ctx.fillRect(0, 0, W, H);
-  const x0 = Math.round(insetL + (W - insetL - insetR - fw) / 2), y0 = Math.round(50 + (H - 58 - fh) / 2), sx = (x) => Math.round(x0 + x * c), sy = (y) => Math.round(y0 + fh - c * 0.7 - y * c);
+  const sx = (x) => Math.round(x0 + x * c), sy = (y) => Math.round(y0 + fh - c * egBase() - y * c);
   ctx.fillStyle = mix(pal.lip, '#1b1b3a', 0.3); ctx.fillRect(x0 - 4, y0 - 4, fw + 8, fh + 8);
   ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, fw, fh); ctx.clip();
   const sky = mix(pal.skyT, '#1b1b3a', 0.45);            // darkish, so that eggs and rocks stand out
   for (let i = 0; i < 6; i++) { ctx.fillStyle = mix(sky, pal.skyB, i * 0.07); ctx.fillRect(x0, y0 + Math.round(fh * i / 6), fw, Math.ceil(fh / 6)); }
   ctx.fillStyle = mix(pal.hill2, sky, 0.55); for (let x = 0; x < fw; x += 6) { const h = Math.round((1.5 + 0.7 * Math.sin(x / 47) + 0.3 * Math.sin(x / 19)) * c); ctx.fillRect(x0 + x, sy(0) - h, 6, h); }
-  ctx.fillStyle = pal.ground; ctx.fillRect(x0, sy(0), fw, c); ctx.fillStyle = pal.lip; ctx.fillRect(x0, sy(0), fw, 3);
+  ctx.fillStyle = pal.ground; ctx.fillRect(x0, sy(0), fw, c * 4); if (upright) for (let i = 1; i < 4; i++) { ctx.fillStyle = dark(pal.ground, i * 0.1); ctx.fillRect(x0, sy(0) + Math.round(i * c * 0.9), fw, c * 3); } ctx.fillStyle = pal.lip; ctx.fillRect(x0, sy(0), fw, 3);
   // the beam and the hens; the one about to lay shakes
   const by = sy(EG_TOP) + Math.round(c * 0.1), hs = Math.max(16, Math.floor(c / 8) * 8);
   ctx.fillStyle = '#5e3a1e'; ctx.fillRect(x0, by, fw, 6); ctx.fillStyle = '#a0672e'; ctx.fillRect(x0, by, fw, 3);
@@ -112,15 +113,18 @@ function drawEggs() {
   maze.air.forEach((o) => {
     const s = Math.round(c * (o.kind === 'rock' ? 0.9 : 0.55)), y = sy(o.y);
     if (o.kind === 'rock') { const k = Math.max(0, 1 - o.y / EG_TOP), w = Math.round(c * (0.4 + 0.6 * k)); ctx.globalAlpha = 0.25 + 0.35 * k; ctx.fillStyle = '#000000'; ctx.fillRect(sx(o.x) - (w >> 1), sy(0) + 1, w, 4); ctx.globalAlpha = 1; blit(DG_ROCK_IMG, sx(o.x) - (s >> 1), y - s, s, s); }   // with its shadow on the ground
-    else if (o.kind === 'coin') blit(COINS[Math.floor(flapT / 10) % 2], sx(o.x) - 7, y - 14, 14, 14);
+    else if (o.kind === 'coin') blit(COINS[Math.floor(flapT / 10) % 2], sx(o.x) - 7 * big, y - 14 * big, 14 * big, 14 * big);
     else blit(EGG_IMGS[o.kind === 'gold' ? 1 : 0], sx(o.x) - (s >> 1), y - Math.round(s * 1.15), s, Math.round(s * 1.15));
   });
   ctx.restore();
-  const mx = Math.round((insetL + x0 - 4) / 2);          // the count and the hearts, on the left
-  blit(EGG_IMGS[0], mx - 8, y0 + 2, 16, 18);
-  pixText(String(maze.n), mx, y0 + 26, 3, 'center', '#ffd23f'); pixText('/' + EG_GOAL, mx, y0 + 52, 2, 'center', '#e8e8ff');
-  for (let i = 0; i < maze.lives; i++) blit(PERK_IMGS.second, mx - 9, y0 + 76 + i * 22, 18, 18);
-  drawPops(x0, y0, c);
+  if (upright) stageRow(y0, EGG_IMGS[0], maze.n, EG_GOAL, maze.lives);
+  else {
+    const mx = Math.round((insetL + x0 - 4) / 2);        // the count and the hearts, on the left
+    blit(EGG_IMGS[0], mx - 8, y0 + 2, 16, 18);
+    pixText(String(maze.n), mx, y0 + 26, 3, 'center', '#ffd23f'); pixText('/' + EG_GOAL, mx, y0 + 52, 2, 'center', '#e8e8ff');
+    for (let i = 0; i < maze.lives; i++) blit(PERK_IMGS.second, mx - 9, y0 + 76 + i * 22, 18, 18);
+  }
+  drawPops(x0, y0 + Math.round(fh - (egBase() - 0.7 + EG_ROWS) * c), c);
   stageHud([{ t: fine ? L('Muévete con las flechas y coge huevos', 'Move with the arrow keys and catch eggs') : L('Mueve el dedo a los lados y coge huevos', 'Slide your finger sideways and catch eggs'), s: 2, gap: 2 },
     { t: L('Lleva ' + EG_GOAL + ' a los nidos de los lados', 'Take ' + EG_GOAL + ' to the nests on the sides'), s: 2, gap: 2 }, { t: L('Una piedra rompe los de la cesta', 'A rock breaks the ones in the basket'), s: 2, c: '#7fd0ff' }],
   { clear: L('Nidos llenos!', 'The nests are full!'), hit: L('Demasiadas piedras!', 'Too many rocks!') });

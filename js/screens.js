@@ -22,6 +22,7 @@ const HELP = {
         <tr><td>${L('Saltar', 'Jump')}</td><td>${keys(L('ESPACIO', 'SPACE'), '<i data-icon="up"></i>', 'W')}</td><td>${L('Toca', 'Tap')}</td></tr>
         <tr><td>${L('Caer rápido', 'Fast fall')}</td><td>${keys('<i data-icon="down"></i>', 'S')}</td><td>${L('Desliza abajo', 'Swipe down')}</td></tr>
         <tr><td>${L('Pausa', 'Pause')}</td><td>${keys('P', 'ESC')}</td><td>${L('Botón arriba', 'Top button')}</td></tr>
+        <tr><td>${L('Postura', 'Phone')}</td><td></td><td>${L('De pie o tumbado', 'Upright or sideways')}</td></tr>
         <tr><td>${L('Pantalla completa', 'Fullscreen')}</td><td>${keys('F')}</td><td></td></tr>
         <tr><td>${L('Efectos', 'Sounds')}</td><td>${keys('M')}</td><td>${L('Botón del menú', 'Menu button')}</td></tr>
         <tr><td>${L('Música', 'Music')}</td><td>${keys('N')}</td><td>${L('Botón del menú', 'Menu button')}</td></tr>

@@ -128,12 +128,17 @@ const DG_ROCK = { f: '#8d847c', s: '#5f574f', m: '#a9a096' }, DG_ROCK_IMG = spri
 function drawDig() {
   const pal = { ...DAY, ...BIOMES[biome].day }, earth = mix(pal.ground, '#5a3a22', 0.45), hole = mix(mix(pal.ground, '#1b1b3a', 0.8), '#000000', 0.35);
   ctx.fillStyle = mix('#12132b', '#000000', 0.35); ctx.fillRect(0, 0, W, H);
-  const c = Math.max(8, Math.floor(Math.min((H - 62) / DG_ROWS, (W - insetL - insetR - 92) / DG_COLS))), fw = c * DG_COLS, fh = c * DG_ROWS;   // (92: the count and the hearts fit on the left)
-  const x0 = Math.round(insetL + (W - insetL - insetR - fw) / 2), y0 = Math.round(50 + (H - 58 - fh) / 2), e = maze.me;
+  const sky = upright ? 4 : 0, deep = upright ? 4 : 0, { c, fw, fh, x0, y0: box } = stageBox(DG_COLS, DG_ROWS + sky + deep, 62, 92), y0 = box + sky * c, e = maze.me, big = upright ? 1.5 : 1;   // (92: the count and the hearts fit on the left). sky, deep: rows upright above and below, only to look at
   const cx = (x) => Math.round(x0 + (x + 0.5) * c), cy = (y) => Math.round(y0 + (y + 0.5) * c), isOpen = (x, y) => dgIn(x, y) && maze.open[y][x];
-  ctx.fillStyle = pal.lip; ctx.fillRect(x0 - 4, y0 - 4, fw + 8, fh + 8);
-  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, fw, fh); ctx.clip();
-  ctx.fillStyle = pal.skyB; ctx.fillRect(x0, y0, fw, c);
+  ctx.fillStyle = pal.lip; ctx.fillRect(x0 - 4, box - 4, fw + 8, fh + 8);
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, box, fw, fh); ctx.clip();
+  ctx.fillStyle = pal.skyB; ctx.fillRect(x0, box, fw, (sky + 1) * c);
+  if (sky) {
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = mix(pal.skyT, pal.skyB, i / 4); ctx.fillRect(x0, box + Math.round(i * c * 0.9), fw, c); }
+    ctx.fillStyle = pal.hill2; for (let x = 0; x < fw; x += 6) { const h = Math.round((1.3 + 0.6 * Math.sin(x / 61) + 0.3 * Math.sin(x / 23)) * c / 4) * 4; ctx.fillRect(x0 + x, y0 + c - h, 6, h); }
+    for (let i = 0; i < deep; i++) { ctx.fillStyle = mix(earth, '#000000', 0.55 + 0.06 * i); ctx.fillRect(x0, y0 + (DG_ROWS + i) * c, fw, c); }   // bedrock: no digging there
+    ctx.fillStyle = mix(earth, '#000000', 0.75); ctx.fillRect(x0, y0 + DG_ROWS * c, fw, 4);
+  }
   for (let y = 1; y < DG_ROWS; y++) {                    // darker the deeper, with specks and pebbles
     const base = mix(earth, '#000000', 0.05 * y), dot = mix(base, '#000000', 0.22), lite = mix(base, '#ffffff', 0.14);
     for (let x = 0; x < DG_COLS; x++) {
@@ -157,7 +162,7 @@ function drawDig() {
   }
   Object.keys(maze.food).forEach((k) => {
     const x = k % DG_COLS, y = (k / DG_COLS) | 0, s = Math.round(c * 0.66);
-    if (maze.food[k] === 'coin') blit(COINS[Math.floor(flapT / 10) % 2], cx(x) - 7, cy(y) - 7, 14, 14); else blit(BONE_IMGS[(x * 3 + y) % 3], cx(x) - (s >> 1), cy(y) - (s >> 1), s, Math.round(s * 10 / 11));
+    if (maze.food[k] === 'coin') blit(COINS[Math.floor(flapT / 10) % 2], cx(x) - 7 * big, cy(y) - 7 * big, 14 * big, 14 * big); else blit(BONE_IMGS[(x * 3 + y) % 3], cx(x) - (s >> 1), cy(y) - (s >> 1), s, Math.round(s * 10 / 11));
   });
   const m = maze.mole;
   if (m && m.warn > 0 && m.warn < DG_WARN && maze.intro <= 0) { if (Math.floor(m.warn / 8) % 2) pixText('!', m.dir > 0 ? x0 + 10 : x0 + fw - 10, cy(m.y) - 10, 3, 'center', '#ff6b6b'); }
@@ -173,10 +178,13 @@ function drawDig() {
   }
   ctx.fillStyle = mix(earth, '#ffffff', 0.15); maze.bits.forEach((b) => ctx.fillRect(Math.round(x0 + b.x * c), Math.round(y0 + b.y * c), 3, 3));
   ctx.restore();
-  const mx = Math.round((insetL + x0 - 4) / 2);          // the count and the hearts, on the left
-  blit(BONE_IMGS[1], mx - 10, y0 + 2, 20, 18);
-  pixText(String(maze.n), mx, y0 + 26, 3, 'center', '#ffd23f'); pixText('/' + DG_GOAL, mx, y0 + 52, 2, 'center', '#e8e8ff');
-  for (let i = 0; i < maze.lives; i++) blit(PERK_IMGS.second, mx - 9, y0 + 76 + i * 22, 18, 18);
+  if (upright) stageRow(box, BONE_IMGS[1], maze.n, DG_GOAL, maze.lives);
+  else {
+    const mx = Math.round((insetL + x0 - 4) / 2);        // the count and the hearts, on the left
+    blit(BONE_IMGS[1], mx - 10, y0 + 2, 20, 18);
+    pixText(String(maze.n), mx, y0 + 26, 3, 'center', '#ffd23f'); pixText('/' + DG_GOAL, mx, y0 + 52, 2, 'center', '#e8e8ff');
+    for (let i = 0; i < maze.lives; i++) blit(PERK_IMGS.second, mx - 9, y0 + 76 + i * 22, 18, 18);
+  }
   drawPops(x0, y0, c);
   stageHud([{ t: fine ? L('Mantén las flechas para cavar', 'Hold the arrow keys to dig') : L('Desliza y mantén el dedo para cavar', 'Swipe and hold your finger to dig'), s: 2, gap: 2 },
     { t: L('Desentierra ' + DG_GOAL + ' fósiles', 'Unearth ' + DG_GOAL + ' fossils'), s: 2, gap: 2 }, { t: L('Sin tierra debajo, las rocas caen', 'With no earth below, rocks fall'), s: 2, c: '#7fd0ff' }],

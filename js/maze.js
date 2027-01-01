@@ -80,7 +80,25 @@ function sideMove(dt, key, finger) {                     // key, finger: cells p
   e.x = Math.max(0.5, Math.min(maze.cols - 0.5, e.x + vx));
   e.go = Math.abs(vx) > 0.01; if (e.go) e.face = Math.sign(vx);
 }
-function mazeDir(dx, dy) { if (maze && !maze.outro && maze.kind === 'maze') return mzPress(dx, dy); if (maze && !maze.outro && maze.kind === 'chicks') return ckDir(dx, dy); if (maze && maze.kind === 'dig') return dgPress(dx, dy); if (maze && maze.kind === 'memo') return mmMove(dx, dy); if (sideways()) { if (dx) maze.dir = dx; return; } if (maze && !maze.outro && !(maze.kind === 'cross' && (maze.intro > 0 || maze.slide > 0))) maze.want = [dx, dy]; }   // (in the crossing, a press too early would be a hop onto the road)
+// Where a stage is drawn: its cells (c px each) and its corner. Upright it takes the whole width, below the HUD and a row with the count and the hearts
+// (`side`, px kept free at the sides, is what they need on the left when the phone lies down; `slim`, the same upright).
+function stageBox(cols, rows, edge, side, slim = 16) {
+  const top = upright ? insetT + 130 : 50, low = upright ? 90 : edge - 50;   // (upright, some room for the thumb below)
+  const c = Math.max(8, Math.floor(Math.min((H - top - low) / rows, (W - insetL - insetR - (upright ? slim : side)) / cols))), fw = c * cols, fh = c * rows;
+  return { c, fw, fh, x0: Math.round(insetL + (W - insetL - insetR - fw) / 2), y0: Math.round(top + (H - top - (upright ? low : 8) - fh) / 2) };
+}
+function stageRow(y, img, n, goal, lives) {              // upright: the count on the left and the hearts on the right, in a row above the field
+  let x = insetL + 14;
+  if (img) { blit(img, x, y - 40, 26, Math.round(26 * img.height / img.width)); x += 36; }
+  pixText(String(n), x, y - 36, 3, 'left', '#ffd23f'); x += String(n).length * 18 + 3;
+  pixText('/' + goal, x, y - 36, 3, 'left', '#e8e8ff');
+  for (let i = 0; i < lives; i++) blit(PERK_IMGS.second, W - insetR - 38 - i * 32, y - 40, 27, 27);
+}
+// The maze and the chicks have no up or down, so upright they are drawn a quarter turn round: what was ahead is now above, and the cells are nearly twice as big.
+// Only the picture turns: the course and the rules are the same. turned(): is it so now; then a cell (x, y) is seen at (y, cols - 1 - x).
+const turned = () => upright && !!maze && (maze.kind === 'maze' || maze.kind === 'chicks');
+const spriteSize = (c) => (upright ? Math.max(16, Math.floor(c * 0.9 / 8) * 8) : c >= 20 ? 24 : 16);
+function mazeDir(dx, dy) { if (turned()) [dx, dy] = [-dy, dx]; if (maze && !maze.outro && maze.kind === 'maze') return mzPress(dx, dy); if (maze && !maze.outro && maze.kind === 'chicks') return ckDir(dx, dy); if (maze && maze.kind === 'dig') return dgPress(dx, dy); if (maze && maze.kind === 'memo') return mmMove(dx, dy); if (sideways()) { if (dx) maze.dir = dx; return; } if (maze && !maze.outro && !(maze.kind === 'cross' && (maze.intro > 0 || maze.slide > 0))) maze.want = [dx, dy]; }   // (in the crossing, a press too early would be a hop onto the road)
 const mzOpen = (x, y) => !!(maze.open[y] && maze.open[y][x]);
 const mzPos = (e) => [e.x + e.dx * e.p, e.y + e.dy * e.p];
 function mzPop(text, color) { const [x, y] = mzPos(maze.me); maze.pops.push({ text, color, x, y, t: 50 }); }
@@ -203,32 +221,33 @@ function drawMaze() {
   if (maze.kind === 'memo') return drawMemo();
   const wall = mix(BIOMES[biome].day.hill2 || DAY.hill2, '#1b1b3a', 0.35), dark = mix(wall, '#000000', 0.35), lite = mix(wall, '#ffffff', 0.25), floor = '#12132b';
   ctx.fillStyle = mix(floor, '#000000', 0.35); ctx.fillRect(0, 0, W, H);
-  const top = 50, c = Math.max(8, Math.floor(Math.min((H - top - 8) / MZ_ROWS, (W - insetL - insetR - 16) / MZ_COLS)));
-  const x0 = Math.round(insetL + (W - insetL - insetR - c * MZ_COLS) / 2), y0 = Math.round(top + (H - top - 8 - c * MZ_ROWS) / 2);
-  ctx.fillStyle = floor; ctx.fillRect(x0, y0, c * MZ_COLS, c * MZ_ROWS);
-  for (let y = 0; y < MZ_ROWS; y++) for (let x = 0; x < MZ_COLS; x++) {
-    const px = x0 + x * c, py = y0 + y * c, f = maze.food[y][x];
-    if (!maze.open[y][x]) {
+  const turn = turned(), cols = turn ? MZ_ROWS : MZ_COLS, rows = turn ? MZ_COLS : MZ_ROWS, { c, fw, fh, x0, y0 } = stageBox(cols, rows, 58, 16);
+  const open = (x, y) => (turn ? mzOpen(MZ_COLS - 1 - y, x) : mzOpen(x, y)), big = upright ? 1.5 : 1;   // (x, y here: cells as they are seen)
+  ctx.fillStyle = floor; ctx.fillRect(x0, y0, fw, fh);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const px = x0 + x * c, py = y0 + y * c, f = turn ? maze.food[x][MZ_COLS - 1 - y] : maze.food[y][x];
+    if (!open(x, y)) {
       ctx.fillStyle = wall; ctx.fillRect(px, py, c, c);
-      if (!mzOpen(x, y - 1)) { /* wall above: one block */ } else { ctx.fillStyle = lite; ctx.fillRect(px, py, c, 2); }
-      if (mzOpen(x, y + 1)) { ctx.fillStyle = dark; ctx.fillRect(px, py + c - 4, c, 4); }
-    } else if (f === 'crumb') { ctx.fillStyle = '#ffe9b0'; ctx.fillRect(px + (c >> 1) - 1, py + (c >> 1) - 1, 3, 3); }
+      if (!open(x, y - 1)) { /* wall above: one block */ } else { ctx.fillStyle = lite; ctx.fillRect(px, py, c, 2); }
+      if (open(x, y + 1)) { ctx.fillStyle = dark; ctx.fillRect(px, py + c - 4, c, 4); }
+    } else if (f === 'crumb') { ctx.fillStyle = '#ffe9b0'; ctx.fillRect(px + (c >> 1) - 1, py + (c >> 1) - 1, 3 * big, 3 * big); }
     else if (f) {
-      const s = f === 'star' ? 16 + Math.round(Math.sin(flapT / 8)) * 2 : 14;
+      const s = Math.round((f === 'star' ? 16 + Math.round(Math.sin(flapT / 8)) * 2 : 14) * big);
       blit(f === 'star' ? STAR_IMG : COINS[Math.floor(flapT / 10) % 2], px + ((c - s) >> 1), py + ((c - s) >> 1), s, s);
     }
   }
-  const at = (e) => { const [x, y] = mzPos(e); return [Math.round(x0 + (x + 0.5) * c), Math.round(y0 + (y + 0.5) * c)]; };
+  const at = (e) => { let [x, y] = mzPos(e); if (turn) [x, y] = [y, MZ_COLS - 1 - x]; return [Math.round(x0 + (x + 0.5) * c), Math.round(y0 + (y + 0.5) * c)]; };
   const scared = maze.scare > 0 && (maze.scare > 100 || Math.floor(maze.scare / 10) % 2);
   maze.birds.forEach((b) => {
     if (b.caught && maze.scare > 0) return;              // caught: it comes back when the scare is over
     const [x, y] = at(b), img = (HALLOWEEN ? batNightImgs : birdImgs)[Math.floor(flapT / 10) % 2];
-    if (b.dx) b.face = -b.dx;                            // (the sprite looks left)
-    ctx.save(); ctx.translate(x, 0); ctx.scale(b.face || 1, 1); blit(scared ? tint(img, '#7fd0ff') : img, -14, y - 9, 28, 18); ctx.restore();
+    const way = turn ? b.dy : b.dx; if (way) b.face = -way;                            // (the sprite looks left)
+    ctx.save(); ctx.translate(x, 0); ctx.scale(b.face || 1, 1); blit(scared ? tint(img, '#7fd0ff') : img, -14 * big, y - 9 * big, 28 * big, 18 * big); ctx.restore();
   });
-  const lk = lookOf(animal), moving = maze.me.dx || maze.me.dy, [mx, my] = at(maze.me), sz = c >= 20 ? 24 : 16;
+  const lk = lookOf(animal), moving = maze.me.dx || maze.me.dy, [mx, my] = at(maze.me), sz = spriteSize(c);
+  if (maze.me.dy) maze.me.faceY = maze.me.dy;
   if (maze.end !== 'caught' || Math.floor(flapT / 5) % 2) {
-    ctx.save(); ctx.translate(mx, 0); ctx.scale(maze.me.face, 1);   // it faces the way it goes
+    ctx.save(); ctx.translate(mx, 0); ctx.scale(turn ? maze.me.faceY || 1 : maze.me.face, 1);   // it faces the way it goes
     blit(lk.frames[moving ? Math.floor(flapT / 6) % 2 : 0], -sz / 2, my + sz / 2 - sz * (SP + lk.pad) / SP, sz, sz * (SP + lk.pad) / SP);
     ctx.restore();
   }
@@ -237,8 +256,12 @@ function drawMaze() {
     { t: L('Cómetelo todo y evita a los pájaros', 'Eat everything and avoid the birds'), s: 2, gap: 2 }, { t: L('Con una estrella puedes atraparlos', 'With a star you can catch them'), s: 2, c: '#7fd0ff' }],
   { clear: L('Laberinto completo!', 'Maze cleared!'), caught: L('Te han pillado!', 'Caught!') });
 }
-function drawPops(x0, y0, c) { maze.pops.forEach((p) => pixText(p.text, x0 + (p.x + 0.5) * c, y0 + p.y * c - 14 - (50 - p.t) * 0.4, 2, 'center', p.color)); }
-function stageHud(how, ends) {                           // score, clock, the notice at the start (how to play) and the summary (ends: titles by maze.end)
+function drawPops(x0, y0, c) {
+  const cols = maze.kind === 'chicks' ? CK_COLS : MZ_COLS, turn = turned();
+  maze.pops.forEach((p) => pixText(p.text, x0 + ((turn ? p.y : p.x) + 0.5) * c, y0 + (turn ? cols - 1 - p.x : p.y) * c - 14 - (50 - p.t) * 0.4, upright ? 3 : 2, 'center', p.color));
+}
+function stageHud(how, ends) { ui(() => drawStageHud(how, ends)); }
+function drawStageHud(how, ends) {                           // score, clock, the notice at the start (how to play) and the summary (ends: titles by maze.end)
   if (!hudBottom || flapT % 30 < 1) measureHud();
   drawHUD();
   if (paused) return;
@@ -254,6 +277,6 @@ function stageHud(how, ends) {                           // score, clock, the no
       { t: '+' + maze.pts + L(' puntos', ' points') + (maze.coins ? L(', monedas: ', ', coins: ') + maze.coins : ''), s: 2, gap: 2 },
       ...(maze.end === 'clear' && runMode !== 'zen' ? [{ t: L('Premio: +', 'Prize: +') + stagePrize() + L(' monedas', ' coins'), s: 2, c: '#9be564', gap: 2 }] : []),
       { t: L('La carrera sigue!', 'The run goes on!'), s: 2, c: '#9be564' }];
-  ctx.fillStyle = 'rgba(10,10,30,.72)'; ctx.fillRect(0, 48, W, H - 48);
-  stackLines(lines, H * 0.36, 54);
+  ctx.fillStyle = 'rgba(10,10,30,.72)'; ctx.fillRect(0, upright ? 66 : 48, W + 2, H);
+  stackLines(lines, H * 0.36, upright ? 72 : 54);
 }

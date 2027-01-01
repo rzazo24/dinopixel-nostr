@@ -443,20 +443,26 @@ bloque al Caddy del relé, que valida antes de recargar. La primera vez crea la 
 pueden actualizar ni borrar los récords ya publicados. [scripts/backup.sh](scripts/backup.sh) guarda ambas (la clave, en claro) y explica
 cómo restaurarlas.
 
+## De pie o tumbado
+
+En el móvil se juega como lo sujetes. De pie se ve el mismo ancho de camino que tumbado (un poco menos, nunca más), con más cielo arriba y el suelo abajo para el pulgar; los saltos, la velocidad y los
+puntos son los mismos. El laberinto y los pollitos se dibujan girados un cuarto de vuelta, con el mismo recorrido. Si giras el móvil a media partida, se pone en pausa. En Android, el menú de pausa
+tiene un botón para elegir la postura aunque el giro esté bloqueado. La carrera del día se corre siempre en horizontal, para que todos vean lo mismo.
+
 ## PWA: publicar una versión nueva
 
 El service worker guarda los archivos en una caché con nombre. Para que los usuarios reciban un cambio y vean el
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v16';   // -> 'dinopixel-nostr-v17', ...
+const CACHE = 'dinopixel-nostr-v17';   // -> 'dinopixel-nostr-v18', ...
 ```
 
 Notas de instalación:
 
-- **Android (Chrome):** menú ⋮ → *Instalar aplicación*. Se abre en horizontal y a pantalla completa, sin barra de estado ni botones del sistema. Si ya la tenías instalada, Chrome actualiza la app solo en un día o así; para verlo ya, desinstálala y vuelve a instalarla.
+- **Android (Chrome):** menú ⋮ → *Instalar aplicación*. Se abre a pantalla completa, sin barra de estado ni botones del sistema. Si ya la tenías instalada, Chrome actualiza la app solo en un día o así; para verlo ya, desinstálala y vuelve a instalarla.
 - **iPhone/iPad:** Safari → Compartir → *Añadir a pantalla de inicio*. iOS no permite fijar la orientación ni
-  vibrar; si el móvil está en vertical, el juego pide girarlo.
+  vibrar; con el móvil de pie se juega en vertical, salvo la carrera del día, que pide girarlo.
 - Si ya habías instalado una versión antigua como acceso directo, bórrala y vuelve a instalarla.
 
 ## Estructura

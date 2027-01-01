@@ -78,7 +78,7 @@ const STRIP_EXTRA = 256, strips = {};
 let stripPaints = 0;
 const blendStep = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : 'm' + Math.floor(v * 20));   // blends are repainted in 20 steps
 // up / down: how far the layer reaches above / below the ground line (the strip is only that tall)
-function strip(id, par, zone, up, down, paint) {
+function strip(id, par, zone, up, down, paint, lift = 0) {   // lift: px it is drawn higher
   const off = worldX * par, key = [zone, biomePrev, biome, lookPrev, look, blendStep(biomeT), blendStep(night), W, H].join();
   const s = strips[id] || (strips[id] = { c: document.createElement('canvas'), key: '' });
   if (s.key !== key || off < s.off || off - s.off > STRIP_EXTRA) {
@@ -88,7 +88,7 @@ function strip(id, par, zone, up, down, paint) {
     ctx = s.c.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.translate(0, up - GROUND); W = s.c.width; worldX = s.off / par;
     try { paint(); } finally { [ctx, W, worldX] = main; }
   }
-  ctx.drawImage(s.c, Math.round((s.off - off) * K) / K, GROUND - up);
+  ctx.drawImage(s.c, Math.round((s.off - off) * K) / K, GROUND - up - lift);
 }
 
 /* ---------- landscape props ---------- */
@@ -239,6 +239,26 @@ function drawDrifts() {                                  // snow: soft mounds an
   const g = col('ground');
   scatter(1, 130, 71, (x, i) => { const w = 50 + Math.floor(hash(i, 72) * 8) * 6, y = GROUND + 16 + Math.floor(hash(i, 73) * 5) * 3; ctx.fillStyle = dark(g, 0.09); ctx.fillRect(x, y, w, 2); ctx.fillRect(x + 8, y - 2, w - 22, 2); ctx.fillStyle = light(g, 0.5); ctx.fillRect(x + 8, y - 4, w - 26, 2); });
 }
+// upright: what is under the ground, down to the bottom. Layers, each darker and with an uneven edge, and things buried in them (always darker than the
+// ground around them, so that nobody takes them for something to pick up)
+const BURIED = [
+  ['..sss..', '.sssss.', 'sssssss', 'sssssss', '.sssss.'], ['.ssss....', 'ssssssss.', 'sssssssss', '.sssssss.'],
+  ['ss.....ss', 'sss...sss', '.sssssss.', 'sss...sss', 'ss.....ss'], ['.sssss.', 'sssssss', 's..s..s', 'sssssss', '.ss.ss.', '.s.s.s.'],
+  ['..ssssss..', '.ss....ss.', 'ss..sss.ss', 'ss.ss.s.ss', 'ss.s..s.ss', 'ss.ssss.s.', '.ss....ss.', '..sssss...'],
+].map((rows) => prop(rows));
+function drawDeep() {
+  const g = col('ground'), from = 46, tall = 52, n = Math.ceil((H - GROUND - from) / tall);
+  for (let l = 0; l < n; l++) {
+    const y = GROUND + from + l * tall, c = dark(g, Math.min(0.62, 0.17 + l * 0.075));
+    ctx.fillStyle = c; ctx.fillRect(0, y + 8, W, H - y);
+    for (let i = Math.floor(worldX / 24); i * 24 - worldX < W; i++) { const up = Math.floor(hash(i, 300 + l) * 3) * 4; ctx.fillRect(Math.round(i * 24 - worldX), y + 8 - up, 24, up); }
+    scatter(1, 190, 320 + l, (x, i) => {
+      if (hash(i, 340 + l) < 0.3) return;
+      const r = hash(i, 360 + l), p = BURIED[r < 0.45 ? 0 : r < 0.78 ? 1 : r < 0.88 ? 2 : r < 0.94 ? 3 : 4];   // stones, mostly; now and then a bone, a skull or a shell
+      drawProp(p, x, y + 44, 3, dark(c, 0.16), dark(c, 0.16));
+    });
+  }
+}
 const SCENES = {
   desert: { back: [0.06, drawMesas], mid: () => plant(HILL1, ['saguaro', 'shrub'], 110, 1, dark(col('hill1'), 0.16), { seed: 2 }), front: () => plant(HILL2, ['saguaro', 'shrub', 'shrub'], 150, 2, near(), { seed: 5 }),
     soil() { drawFringe(dark(col('ground'), 0.1), 12, 0, 6); drawStones(170, 81); } },
@@ -305,7 +325,7 @@ function drawClouds() {
   ctx.globalAlpha = 1;
 }
 function drawSunMoon() {
-  const x = W - SKY_BODY_DX, y = SKY_BODY_Y;
+  const x = W - SKY_BODY_DX, y = upright ? Math.round(GROUND * 0.34) : SKY_BODY_Y;   // (upright: clear of the HUD, lower in a much taller sky)
   if (night < 1) {
     ctx.globalAlpha = (1 - night) * 0.16; pixelDisc(x, y, 9, '#fff2b0'); pixelDisc(x, y, 7, '#fff2b0');   // soft glow
     ctx.globalAlpha = 1 - night; pixelDisc(x, y, 5, '#ffd23f'); pixelDisc(x - 4, y - 4, 2, '#ffe680');
@@ -346,9 +366,10 @@ function drawBackground() {
   if (KINGS) drawStar();
   drawClouds();
   const id = BIOMES[biomeT < 0.5 ? biomePrev : biome].id;
-  layer(() => strip('back', z.back[0], id, 160, 0, z.back[1]));
+  layer(() => strip('back', z.back[0], id, 160, 0, z.back[1], upright ? 46 : 0));   // upright there is room to set the far layers higher up, one behind the other
   layer(z.haze);
-  strip('far', HILL1[3], id, 116, 0, () => { if (z.hill1) return layer(z.hill1); drawHills(HILL1, col('hill1')); layer(z.mid); });
+  strip('far', HILL1[3], id, 116, 0, () => { if (z.hill1) return layer(z.hill1); drawHills(HILL1, col('hill1')); layer(z.mid); }, upright ? 26 : 0);
+  if (upright) { ctx.fillStyle = col('hill1'); ctx.fillRect(0, GROUND - 26, W, 26); }
   if (KINGS && !z.hill1) drawKings();
   strip('near', HILL2[3], id, 96, 0, () => { if (z.hill2) return layer(z.hill2); drawHills(HILL2, col('hill2')); layer(z.front); });
   if (z.posts) layer(() => strip('posts', 0.6, id, 60, 0, z.posts));
@@ -358,8 +379,9 @@ function drawBackground() {
   ctx.fillStyle = g; ctx.fillRect(0, GROUND, W, H - GROUND);
   ctx.fillStyle = dark(g, 0.06); ctx.fillRect(0, GROUND + 22, W, H); ctx.fillStyle = dark(g, 0.13); ctx.fillRect(0, GROUND + 32, W, H);
   layer(() => strip('soil', 1, id, 0, H - GROUND, z.soil));
+  if (upright) layer(() => strip('deep', 1, id, 0, H - GROUND, drawDeep));
   ctx.fillStyle = col('lip'); ctx.fillRect(0, GROUND, W, 4);
   ctx.fillStyle = col('speck');
   const span = W + 40;                                   // specks move exactly with the ground (worldX), like the obstacles
-  specks.forEach((s) => ctx.fillRect(Math.round(((s.x - worldX) % span + span) % span) - 20, s.y, s.w, 2));
+  specks.forEach((s) => (upright && s.y > GROUND + 44 ? 0 : ctx.fillRect(Math.round(((s.x - worldX) % span + span) % span) - 20, s.y, s.w, 2)));
 }

@@ -263,6 +263,7 @@ const BIRD_LEAD = () => (gear === 'goggles' ? speed * 50 : 0);   // aviator gogg
 // nothing hurts you (it knocks away what it touches) and it lands with a moment of protection.
 const POWERS = { shield: 0.28, magnet: 0.24, star: 0.18, clock: 0.18, rocket: 0.12 }, POWER_IDS = Object.keys(POWERS);
 const STAR_TIME = 480, SLOW_TIME = 240, SLOW = 0.35, FLY_TIME = 240, FLY_COINS = 12;
+const SKY = () => (upright ? Math.min(GROUND, 260) : GROUND);   // what counts as sky for the moves: upright there is far more, and it must change nothing
 const flyH = () => Math.min(150, GROUND - 100);          // where it takes off to: high enough to clear it all, still on screen on small phones
 const FLY_LOW = 16, FLY_KEY = 3.6, flyTop = () => flyH() + 15;   // how low (coins on the ground) and how high it goes; px per frame with the keys
 let flyDir = 0;                                          // up / down key held: 1 / -1
@@ -551,7 +552,7 @@ function update(dt) {
     if (glide) stats.glideSec += dt / 60;
     P.vy -= GRAV * (glide ? 0.3 : 1) * (1 - GUST_LIFT * gust()) * evGravity() * dt;
     P.h += P.vy * dt;
-    if (evOn('moon') && P.h > GROUND - 75) { P.h = GROUND - 75; P.vy = Math.min(P.vy, 0); }   // low gravity: not off the top of the screen
+    if (evOn('moon') && P.h > SKY() - 75) { P.h = SKY() - 75; P.vy = Math.min(P.vy, 0); }   // low gravity: not off the top of the screen
     if (P.h <= 0) { P.h = 0; P.vy = 0; P.doubled = false; P.fast = false; P.land = HOP_TIME; puff(5); if (bufT > 0) { bufT = 0; jump(); } }
   } else if (Math.floor(animT) % 18 === 0 && Math.random() < 0.15) puff(1);
   if (P.h > 70 && P.vy < 0 && !P.fast) tip(animal.id === 'hedge' ? 'ball' : animal.id === 'roo' ? 'hop' : 'fall');

@@ -282,12 +282,12 @@ function drawHUD() {
     row.forEach(([t, col, img]) => { if (img) { blit(img, x, y - 1, 16, 16); x += 20; } pixText(t, x, y, 2, 'left', col); x += tw(t) + GAP; });
     if (row.length) bottom = y + 14;
   }
-  return Math.max(52, hudBottom + 6, bottom);                     // where in-run messages may start: below the pause button and the coins
+  return Math.max(52, hudBottom + 6 - uiTop, bottom);                     // where in-run messages may start: below the pause button and the coins
 }
 // left edge of the HUD: right of the pause button (measured in logical px; it can be wider than the notch margin)
 let hudLeft = 12, hudBottom = 0;
 function measureHud() {
-  const b = $('pause-btn').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const b = $('pause-btn').getBoundingClientRect(), dpr = DPR;
   hudLeft = Math.max(insetL + 12, b.width ? Math.ceil(b.right * dpr / K) + 10 : 0);
   hudBottom = b.height ? Math.ceil((b.bottom + 8) * dpr / K) : 0;   // + the button's bevel shadow
 }
@@ -311,7 +311,7 @@ function stackLines(lines, y0, top, bottom = H - 6) {
 // top edge, in logical px, of the buttons at the end of a run: on a phone they sit higher, above the home bar
 function shareTop() {
   const r = $('share-row').getBoundingClientRect();
-  return r.height ? Math.floor(r.top * (window.devicePixelRatio || 1) / K) - 8 : H - 6;
+  return r.height ? Math.floor(r.top * DPR / K) - 8 - uiTop : H - 6;
 }
 
 function drawSnow() {                                            // Christmas: flakes drift down and left with the run
@@ -387,6 +387,12 @@ function draw() {
   if (slowT > 0 && state === 'running') { ctx.fillStyle = '#7e57c2'; ctx.globalAlpha = 0.14 * Math.min(1, slowT / 30); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }   // slow motion: a violet veil
   ctx.restore();
   if (perks.size && state !== 'ready') drawPerks();
+  ui(drawNotes);
+  drawIris();
+  ui(drawLines);
+}
+let msgY = 0;                                                   // where the HUD and the messages end
+function drawNotes(k = 1) {                                     // k: how many of these px a px of the world is
   if (!hudBottom || flapT % 30 < 1) measureHud();                // (also right after the stage shows up)
   let my = drawHUD();
   if (race && state === 'running' && !maze && !portal && !paused) my += drawTrack(my);
@@ -403,14 +409,16 @@ function draw() {
   let py = my + 4;                                                // several at once stack downwards
   popups.forEach((p) => {
     const w = [...p.text.normalize('NFC')].length * 12 - 2;
-    const x = Math.min(W - insetR - 12 - w / 2, Math.max(insetL + 12 + w / 2, PX + 24));
-    const y = Math.min(GROUND - 30, Math.max(py, GROUND - P.h - 70 - (50 - p.t) * 0.6));
+    const x = Math.min(W - insetR - 12 - w / 2, Math.max(insetL + 12 + w / 2, (PX + 24) * k));
+    const y = Math.min(GROUND - 30, Math.max(py, GROUND - P.h * k - 70 - (50 - p.t) * 0.6));
     py = y + 20;
     ctx.globalAlpha = Math.min(1, p.t / 15); pixText(p.text, x, y, 2, 'center', p.color); ctx.globalAlpha = 1;
   });
 
-  drawIris();
-  const ty = GROUND * 0.38;
+  msgY = my;
+}
+function drawLines() {
+  const my = msgY, ty = GROUND * (upright ? 0.3 : 0.38);
   if (paused) {
     // the pause menu is a DOM overlay
   } else if (state === 'ready') {
@@ -423,7 +431,7 @@ function draw() {
     if (!race) lines.push({ t: daily.done ? L('Reto del día: completado', 'Daily challenge: done') : L('Reto: ', 'Challenge: ') + dailyText(daily), s: 2, c: '#9be564' });
     stackLines(lines, ty - 14, my);
   } else if (state === 'over') {
-    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(0, -uiTop, W + 2, H + uiTop + 2);
     const lines = [{ t: 'Game over', s: 4, c: '#ffd23f', gap: 4 }, { t: race && race.left <= 0 ? L('Toca o pulsa espacio para ver la clasificación', 'Tap or press space to see the board') : L('Toca o pulsa espacio para reintentar', 'Tap or press space to retry'), s: 2, gap: 6, low: 6 }];
     const add = (t, c, low) => lines.push({ t, s: 2, c, low });
     if (race) raceLines().forEach(([t, c]) => add(t, c));

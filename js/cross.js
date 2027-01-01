@@ -9,6 +9,7 @@
 const CR_COLS = 19, CR_ROWS = 9, CR_STEPS = 3;           // rows 0, 4 and 8 are safe strips; the top one is the next stretch's start
 const CR_HOP = 8, CR_SLIDE = 36;                         // frames a hop takes; and moving on to the next stretch
 const CR_ROW = 10, CR_ARRIVE = 50;                       // points per row reached and per stretch (clearing it pays like the maze: MZ_CLEAR, stagePrize)
+const CR_NEAR = 13;                                      // columns seen with the phone upright
 const CR_LIVES = 3, CR_SAFE = 50;                        // hearts; and frames of protection after losing one
 const crLane = (y) => y % 4 !== 0;
 
@@ -92,11 +93,14 @@ function updateCross(dt) {
 function drawCross() {
   const B = BIOMES[biome], pal = { ...DAY, ...B.day }, road = mix(pal.ground, '#1b1b3a', 0.55), line = mix(road, '#ffffff', 0.18), safe = mix(pal.hill2, '#1b1b3a', 0.15), lite = mix(safe, '#ffffff', 0.25), dark = mix(safe, '#000000', 0.35);
   ctx.fillStyle = mix('#12132b', '#000000', 0.35); ctx.fillRect(0, 0, W, H);
-  const top = 50, c = Math.max(8, Math.floor(Math.min((H - top - 8) / CR_ROWS, (W - insetL - insetR - 16) / CR_COLS)));
-  const fw = c * CR_COLS, fh = c * CR_ROWS, x0 = Math.round(insetL + (W - insetL - insetR - fw) / 2), y0 = Math.round(top + (H - top - 8 - fh) / 2);
-  const down = maze.slide > 0 ? Math.round((1 - maze.slide / CR_SLIDE) * (CR_ROWS - 1) * c) : 0;
+  // upright: two stretches at a time, and closer: CR_NEAR columns of them, following you sideways
+  const box = stageBox(upright ? CR_NEAR : CR_COLS, upright ? 2 * CR_ROWS - 1 : CR_ROWS, 58, 16), { c, x0: bx, y0, fw: bw, fh } = box, fw = c * CR_COLS, big = upright ? 1.5 : 1, [ex, ey] = mzPos(maze.me);
+  const x0 = upright ? bx - Math.round(Math.max(0, Math.min(CR_COLS - CR_NEAR, ex - (CR_NEAR >> 1))) * c) : bx;
+  const gone = maze.slide > 0 ? 1 - maze.slide / CR_SLIDE : 0, seen = (s) => Math.min(CR_STEPS - 2, s);   // upright, the last two stretches are seen together: no need to move on to the last one
+  const scroll = upright ? (seen(maze.step) + (seen(maze.step + 1) - seen(maze.step)) * gone) * (CR_ROWS - 1) * c : 0;
+  const down = upright ? Math.round(fh - CR_ROWS * c - maze.step * (CR_ROWS - 1) * c + scroll) : Math.round(gone * (CR_ROWS - 1) * c);   // how far below the top of the picture the current stretch is
   const cx = (x) => Math.round(x0 + (x + 0.5) * c), spec = MOVERS[ZONE_MOVER[B.id]], mh = Math.round(c * 0.85), mw = Math.round(mh * spec.w / spec.h);
-  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, fw, fh); ctx.clip();
+  ctx.save(); ctx.beginPath(); ctx.rect(bx, y0, bw, fh); ctx.clip();
   const stretch = (n, oy) => {
     const st = maze.steps[n];
     for (let y = 0; y < CR_ROWS; y++) {
@@ -107,14 +111,14 @@ function drawCross() {
       else if (crLane(y - 1)) { ctx.fillStyle = line; for (let x = 0; x < CR_COLS; x++) ctx.fillRect(x0 + x * c + (c >> 2), py - 1, c >> 1, 2); }
       if (y === 0 && n === CR_STEPS - 1) for (let i = 0; i * 6 < fw; i++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (i + j) % 2 ? '#1b1b2b' : '#ffffff'; ctx.fillRect(x0 + i * 6, py + c - 12 + j * 6, 6, 6); }   // the finish line
       if (y === 4) st.blocks.forEach((x) => { const img = OBST[B.obs[x % B.obs.length]] || cactusImg, h = c - 2, w = Math.round(h * img.width / img.height); blit(img, cx(x) - (w >> 1), py, w, h); });
-      for (let x = 0; x < CR_COLS; x++) if (st.food[y * CR_COLS + x]) blit(COINS[Math.floor(flapT / 10) % 2], cx(x) - 7, py + ((c - 14) >> 1), 14, 14);
+      for (let x = 0; x < CR_COLS; x++) if (st.food[y * CR_COLS + x]) blit(COINS[Math.floor(flapT / 10) % 2], cx(x) - 7 * big, py + ((c - 14 * big) >> 1), 14 * big, 14 * big);
       const l = st.lanes[y];
       if (l) crMovers(l, maze.clock).forEach((m) => { ctx.save(); ctx.translate(cx(m), 0); ctx.scale(-l.dir, 1); blit(spec.imgs[Math.floor(flapT / 6) % 2], -(mw >> 1), py + ((c - mh) >> 1), mw, mh); ctx.restore(); });   // (the sprites look left)
     }
   };
-  stretch(maze.step, y0 + down);
-  if (down) stretch(maze.step + 1, y0 + down - (CR_ROWS - 1) * c);
-  const lk = lookOf(animal), [ex, ey] = mzPos(maze.me), sz = c >= 20 ? 24 : 16, hop = Math.round(Math.sin(maze.me.p * Math.PI) * 6);
+  if (upright) for (let n = 0; n < CR_STEPS; n++) stretch(n, y0 + down - (n - maze.step) * (CR_ROWS - 1) * c);
+  else { stretch(maze.step, y0 + down); if (down) stretch(maze.step + 1, y0 + down - (CR_ROWS - 1) * c); }
+  const lk = lookOf(animal), sz = spriteSize(c), hop = Math.round(Math.sin(maze.me.p * Math.PI) * 6);
   if (maze.end !== 'hit' && maze.safe <= 0 || Math.floor(flapT / 5) % 2) {
     const py = Math.round(y0 + (ey + 0.5) * c) + down;
     ctx.fillStyle = '#000000'; ctx.globalAlpha = 0.3; ctx.fillRect(cx(ex) - 8, py + sz / 2 - 2, 16, 3); ctx.globalAlpha = 1;
@@ -123,7 +127,8 @@ function drawCross() {
   }
   ctx.restore();
   drawPops(x0, y0 + down, c);
-  for (let i = 0; i < maze.lives; i++) blit(PERK_IMGS.second, x0 + 4 + i * 20, y0 + fh - 21, 18, 18);
+  if (upright) stageRow(y0, null, maze.step + (maze.end === 'clear' ? 1 : 0), CR_STEPS, maze.lives);
+  else for (let i = 0; i < maze.lives; i++) blit(PERK_IMGS.second, x0 + 4 + i * 20, y0 + fh - 21, 18, 18);
   stageHud([{ t: fine ? L('Avanza y esquiva con las flechas', 'Move with the arrow keys') : L('Toca para avanzar, desliza para ir a los lados', 'Tap to go forward, swipe to go sideways'), s: 2, gap: 2 },
     { t: L('Cruza ' + CR_STEPS + ' tramos con ' + CR_LIVES + ' vidas', 'Cross ' + CR_STEPS + ' stretches with ' + CR_LIVES + ' lives'), s: 2, gap: 2 }],
   { clear: L('Has cruzado!', 'You made it!'), hit: L('Te han dado!', 'You got hit!') });

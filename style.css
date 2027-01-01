@@ -252,7 +252,7 @@ i[data-icon] { display: inline-flex; vertical-align: middle; --c: 2px; }
 #rotate .phone i[data-icon] { --c: 8px; }
 @keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) and (pointer: coarse) {
-  #stage:not([hidden]) #rotate { display: flex; }
+  body:not(.upright) #stage:not([hidden]) #rotate { display: flex; }
 }
 @media (max-height: 460px) {
   .overlay { gap: 14px; }
@@ -729,3 +729,5 @@ button.cube { cursor: pointer; }
 #race-body .won { color: #7fd0ff; }
 @media (max-height: 500px) and (orientation: landscape) { .play-row { margin-top: 12px; } .race-top { margin-bottom: 6px; } .race-top .goal { font-size: 9px; } }
 @media (max-width: 420px) { .play-row { gap: 20px; } }
+
+@media (max-width: 520px) and (orientation: portrait) { main { padding-top: calc(66px + env(safe-area-inset-top)); } }   /* upright phone: the title goes under the corner buttons */

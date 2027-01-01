@@ -21,7 +21,7 @@ function startMemo() {
   const r = courseRand(runSeed, 16e6 + Math.floor(score / BIOME_LEN)), [pairs, rows] = MM_PAIRS[lap ? 1 : 0];
   enterStage({ kind: 'memo', r, cards: makeDeck(r, pairs), pairs, rows, found: 0, open: [], wait: 0, miss: 0, peek: MM_PEEK - 15 * Math.min(4, lap), swap: null, cur: 0, keys: fine, me: { x: 0, y: 0, dx: 0, dy: 0, p: 0 } });
 }
-const mmCols = () => maze.cards.length / maze.rows;
+const mmRows = () => (upright ? (maze.cards.length === 16 ? 4 : 6) : maze.rows), mmCols = () => maze.cards.length / mmRows();   // upright: 4 x 4, and later 3 x 6
 function mmBack() {                                      // the two that did not match go face down again; from the second lap, now and then two swap places
   maze.open = []; maze.wait = 0; maze.miss++;
   if (!lap || lap === 1 && maze.miss % 2) return;
@@ -48,7 +48,7 @@ function mmFlip(i) {                                     // the player turns car
 }
 function mmMove(dx, dy) {                                // arrow keys: the frame goes from card to card, and round the edges
   const n = mmCols(), x = maze.cur % n, y = (maze.cur / n) | 0;
-  maze.keys = true; maze.cur = (y + dy + maze.rows) % maze.rows * n + (x + dx + n) % n;
+  maze.keys = true; maze.cur = (y + dy + mmRows()) % mmRows() * n + (x + dx + n) % n;
 }
 function updateMemo(dt) {
   maze.cards.forEach((c, i) => { const up = maze.peek > 0 || c.done || maze.open.includes(i); c.k = Math.max(0, Math.min(1, c.k + (up ? dt : -dt) / MM_TURN)); });
@@ -60,18 +60,18 @@ function updateMemo(dt) {
 
 /* ---------- drawing, and where to tap ---------- */
 function mmBox() {                                       // the cards, centred in what the count on the left leaves free
-  const n = mmCols(), x = insetL + 60, room = W - insetR - 12 - x, tall = H - 56 - 12;
-  const cw = Math.floor(Math.min(room / n, 104, tall / maze.rows / 0.95)), ch = Math.floor(Math.min(tall / maze.rows, cw * 1.45));
-  return { x: Math.round(x + (room - cw * n) / 2), y: Math.round(56 + (tall - ch * maze.rows) / 2), cw, ch, n };
+  const n = mmCols(), rows = mmRows(), x = insetL + (upright ? 14 : 60), top = upright ? insetT + 130 : 56, room = W - insetR - (upright ? 14 : 12) - x, tall = H - top - (upright ? 90 : 12);
+  const cw = Math.floor(Math.min(room / n, upright ? 180 : 104, tall / rows / 0.95)), ch = Math.floor(Math.min(tall / rows, cw * 1.45));
+  return { x: Math.round(x + (room - cw * n) / 2), y: Math.round(top + (tall - ch * rows) / 2), cw, ch, n, rows };
 }
 function mmTap(px, py) {                                 // logical px
   const b = mmBox(), x = Math.floor((px - b.x) / b.cw), y = Math.floor((py - b.y) / b.ch);
-  if (x >= 0 && x < b.n && y >= 0 && y < maze.rows) { maze.keys = false; maze.cur = y * b.n + x; mmFlip(maze.cur); }
+  if (x >= 0 && x < b.n && y >= 0 && y < b.rows) { maze.keys = false; maze.cur = y * b.n + x; mmFlip(maze.cur); }
 }
 function drawMemo() {
   const pal = { ...DAY, ...BIOMES[biome].day }, b = mmBox(), back = mix(pal.hill2, '#2a2f6a', 0.6), sw = maze.swap;
   ctx.fillStyle = mix('#12132b', '#000000', 0.35); ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = mix(pal.lip, '#1b1b3a', 0.62); ctx.fillRect(b.x - 6, b.y - 6, b.cw * b.n + 12, b.ch * maze.rows + 12);
+  ctx.fillStyle = mix(pal.lip, '#1b1b3a', 0.62); ctx.fillRect(b.x - 6, b.y - 6, b.cw * b.n + 12, b.ch * b.rows + 12);
   const at = (i) => [b.x + (i % b.n + 0.5) * b.cw, b.y + (((i / b.n) | 0) + 0.5) * b.ch], q = sw ? Math.max(0, sw.t / MM_SWAP) : 0, s = q * q * (3 - 2 * q);
   const order = maze.cards.map((_, i) => i).sort((i, j) => (sw ? (i === sw.a || i === sw.b) - (j === sw.a || j === sw.b) : 0));   // (the two that swap, on top)
   order.forEach((i) => {
@@ -102,10 +102,13 @@ function drawMemo() {
     const [x, y] = at(maze.cur), w = b.cw - 2, h = b.ch - 2, l = Math.round(x - w / 2), t = Math.round(y - h / 2);
     ctx.fillStyle = '#ffd23f'; ctx.fillRect(l, t, w, 3); ctx.fillRect(l, t + h - 3, w, 3); ctx.fillRect(l, t, 3, h); ctx.fillRect(l + w - 3, t, 3, h);
   }
+  if (upright) stageRow(b.y - 6, null, maze.found, maze.pairs, 0);
   const mx = insetL + 28;                                // pairs found, on the left
+  if (!upright) {
   [0, 5].forEach((d) => { ctx.fillStyle = '#0b0818'; ctx.fillRect(mx - 13 + d, 62 + d, 18, 22); ctx.fillStyle = d ? '#ffd23f' : '#e8e8ff'; ctx.fillRect(mx - 11 + d, 64 + d, 14, 18); });
   pixText(String(maze.found), mx, 98, 3, 'center', '#ffd23f'); pixText('/' + maze.pairs, mx, 124, 2, 'center', '#e8e8ff');
-  maze.pops.forEach((p) => pixText(p.text, b.x + (p.x + 0.5) * b.cw, b.y + (p.y + 0.5) * b.ch - 20 - (50 - p.t) * 0.5, 2, 'center', p.color));
+  }
+  maze.pops.forEach((p) => pixText(p.text, b.x + (p.x + 0.5) * b.cw, b.y + (p.y + 0.5) * b.ch - 20 - (50 - p.t) * 0.5, upright ? 3 : 2, 'center', p.color));
   stageHud([{ t: fine ? L('Levanta tarjetas con el ratón, o flechas y espacio', 'Turn cards over with the mouse, or arrows and space') : L('Toca las tarjetas para levantarlas', 'Tap the cards to turn them over'), s: 2, gap: 2 },
     { t: L('Encuentra las ' + maze.pairs + ' parejas', 'Find the ' + maze.pairs + ' pairs'), s: 2, gap: 2 },
     { t: lap ? L('Ojo: al fallar, algunas se cambian de sitio', 'Careful: after a miss, some swap places') : L('Fíjate bien: al empezar las verás todas', 'Look closely: you will see them all at first'), s: 2, c: '#7fd0ff' }],

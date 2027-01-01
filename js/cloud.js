@@ -6,7 +6,7 @@
 // What travels: every dp-* key (records, coins, purchases, looks, achievements, stats, daily streak) except device settings and transient data.
 // Every copy has a random name (rev). The server takes a new one only if it follows from a copy this device knew: two phones cannot run over each
 // other without anyone noticing. If both have progress of their own, the player chooses which one stays; nothing is chosen for them.
-const CLOUD_SKIP = new Set(['dp-lang', 'dp-queue', 'dp-acct', 'dp-signer', 'dp-cloud', 'dp-cloud-rev', 'dp-cloud-tries', 'dp-cloud-at', 'dp-cloud-dirty', 'dp-pace', 'dp-vol', 'dp-music', 'dp-muted', 'dp-vibe', 'dp-mode', 'dp-tips', 'dp-race']);
+const CLOUD_SKIP = new Set(['dp-lang', 'dp-queue', 'dp-acct', 'dp-signer', 'dp-cloud', 'dp-cloud-rev', 'dp-cloud-tries', 'dp-cloud-at', 'dp-cloud-dirty', 'dp-pace', 'dp-vol', 'dp-music', 'dp-muted', 'dp-vibe', 'dp-mode', 'dp-tips', 'dp-race', 'dp-hold']);
 const CLOUD_TRIES = 20;
 // dp-cloud: whose progress this device holds; -rev: last copy confirmed; -tries: sent, maybe without hearing back; -dirty: played or bought since then
 let cloudReady = false, cloudRemote = null, cloudTimer = null, cloudChain = Promise.resolve(), cloudSent = '', cloudPlays = 0;
