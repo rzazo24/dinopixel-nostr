@@ -290,14 +290,27 @@ function measureHud() {
   hudLeft = Math.max(insetL + 12, b.width ? Math.ceil(b.right * dpr / K) + 10 : 0);
   hudBottom = b.height ? Math.ceil((b.bottom + 8) * dpr / K) : 0;   // + the button's bevel shadow
 }
-// a stack of centred lines that always fits on screen: it moves up, then shrinks the title, if it would run off the bottom
-function stackLines(lines, y0, top) {
-  const measure = () => { dryText = true; const h = lines.reduce((a, l) => a + pixFit(l.t, 0, l.s) + (l.gap || 0), 0); dryText = false; return h; };
+// a stack of centred lines that always fits between top and bottom: it moves up, then shrinks the title, then tightens the lines and, as a last
+// resort, leaves out the least important ones (low: the highest number goes first)
+function stackLines(lines, y0, top, bottom = H - 6) {
+  let tight = 0;
+  const measure = () => { dryText = true; const h = lines.reduce((a, l) => a + pixFit(l.t, 0, l.s) - tight + (tight ? 0 : l.gap || 0), 0); dryText = false; return h; };
+  const big = lines.find((l) => l.s > 3), over = () => (h = measure()) > bottom - top;
   let h = measure();
-  const big = lines.find((l) => l.s > 3);
-  if (y0 + h > H - 6 && big) { big.s = 3; h = measure(); }
-  let y = Math.max(top, Math.min(y0, H - 6 - h));
-  lines.forEach((l) => { y += pixFit(l.t, y, l.s, l.c) + (l.gap || 0); });
+  if (y0 + h > bottom && big) { big.s = 3; h = measure(); }
+  while (tight < 3 && over()) tight++;
+  while (over()) {
+    const out = lines.reduce((a, l, i) => ((l.low || 0) > (a < 0 ? 0 : lines[a].low) ? i : a), -1);
+    if (out < 0) break;
+    lines.splice(out, 1);
+  }
+  let y = Math.max(top, Math.min(y0, bottom - h));
+  lines.forEach((l) => { y += pixFit(l.t, y, l.s, l.c) - tight + (tight ? 0 : l.gap || 0); });
+}
+// top edge, in logical px, of the buttons at the end of a run: on a phone they sit higher, above the home bar
+function shareTop() {
+  const r = $('share-row').getBoundingClientRect();
+  return r.height ? Math.floor(r.top * (window.devicePixelRatio || 1) / K) - 8 : H - 6;
 }
 
 function drawSnow() {                                            // Christmas: flakes drift down and left with the run
@@ -408,14 +421,14 @@ function draw() {
     stackLines(lines, ty - 14, my);
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(0, 0, W, H);
-    const lines = [{ t: 'Game over', s: 4, c: '#ffd23f', gap: 4 }, { t: L('Toca o pulsa espacio para reintentar', 'Tap or press space to retry'), s: 2, gap: 6 }];
-    const add = (t, c) => lines.push({ t, s: 2, c });
+    const lines = [{ t: 'Game over', s: 4, c: '#ffd23f', gap: 4 }, { t: L('Toca o pulsa espacio para reintentar', 'Tap or press space to retry'), s: 2, gap: 6, low: 6 }];
+    const add = (t, c, low) => lines.push({ t, s: 2, c, low });
     if (duel) add(duelBeat ? L('Duelo ganado a ', 'Duel won against ') + duel.name + '! +' + (Math.floor(score) - duel.score) : L('Puntos que faltan para superar a ', 'Points left to beat ') + duel.name + ': ' + (duel.score + 1 - Math.floor(score)), duelBeat ? '#ffd23f' : '#ffffff');
     if (coinsRun + coinsMissed) add(L('Monedas: ', 'Coins: ') + coinsRun + ' / ' + (coinsRun + coinsMissed) + (coinsMissed ? L(' - perdidas: ', ' - missed: ') + coinsMissed : ''), '#ffd23f');
-    if (chainRun) add(L('Bloques minados: ', 'Blocks mined: ') + chainRun + L(' - tu cadena: ', ' - your chain: ') + chainTip(), '#ff9f43');
+    if (chainRun) add(L('Bloques minados: ', 'Blocks mined: ') + chainRun + L(' - tu cadena: ', ' - your chain: ') + chainTip(), '#ff9f43', 5);
     if (dailyDoneRun) add(L('Reto del día completado! +', 'Daily challenge done! +') + dailyDoneRun, '#9be564');
-    else if (!daily.done) add(L('Reto: ', 'Challenge: ') + Math.min(daily.n, dailyProgress()) + ' / ' + daily.n, '#9be564');
-    if (missions.length) { const d = missions.filter((x) => x.done); add(L('Misiones: ', 'Missions: ') + d.length + ' / ' + missions.length + (d.length ? ' +' + d.reduce((a, x) => a + x.m.reward, 0) : ''), '#9be564'); }
+    else if (!daily.done) add(L('Reto: ', 'Challenge: ') + Math.min(daily.n, dailyProgress()) + ' / ' + daily.n, '#9be564', 4);
+    if (missions.length) { const d = missions.filter((x) => x.done); add(L('Misiones: ', 'Missions: ') + d.length + ' / ' + missions.length + (d.length ? ' +' + d.reduce((a, x) => a + x.m.reward, 0) : ''), '#9be564', 3); }
     if (newlyUnlocked.length) add(L('Nuevo: ', 'New: ') + newlyUnlocked.join(', '), '#ffd23f');
     if (runNote) add(noteText(runNote), '#ffd23f');
     if (lastRank) {
@@ -423,6 +436,6 @@ function draw() {
       add(wk + 'Global #' + lastRank.all.rank + ' - ' + animal.name + ' #' + lastRank.animal.rank, '#7fd0ff');
     }
     if (newAch.length) add(L('Logros: ', 'Achievements: ') + newAch[0] + (newAch.length > 1 ? ' +' + (newAch.length - 1) : ''), '#9be564');
-    stackLines(lines, ty - 14, my);
+    stackLines(lines, ty - 14, my, shareTop());
   }
 }

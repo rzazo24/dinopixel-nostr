@@ -1247,11 +1247,19 @@ try {
     const clashRun = await ev(textClash);
     t.check(`layout ${w}x${h}: a busy HUD has no overlapping or off-screen text`, clashRun.length === 0, clashRun);
     t.check(`layout ${w}x${h}: every status fits (shield, magnet, star, clock, combo)`, await ev(`(() => { const b = __dp.textBoxes.map((x) => x.t); return b.includes('Escudo x3') && b.includes('Imán 10') && b.includes('8') && b.includes('4') && b.includes('Combo 30 x4'); })()`), await ev(`__dp.textBoxes.map((x) => x.t)`));
-    await ev(`clearInterval(window.__crowd); __dp.setJump(false); __dp.P.shield = 0; __dp.setVars({ combo: 0, magnetT: 0, starT: 0, slowT: 0, popups: [], newlyUnlocked: ['Gato', 'Perro'],
+    await ev(`clearInterval(window.__clr); clearInterval(window.__crowd); __dp.setJump(false); __dp.P.shield = 0; __dp.setVars({ combo: 0, magnetT: 0, starT: 0, slowT: 0, popups: [], newlyUnlocked: ['Gato', 'Perro'],
       lastRank: { all: { rank: 12 }, animal: { rank: 3 }, week: { all: { rank: 5 } } } }); __dp.newAch.push('Primeros pasos', 'Calentando');
       __dp.o.length = 0; __dp.o.push({ type: 'cactus', x: 70, dy: -37, w: 30, h: 39, parts: [{ k: 3, dx: 0, kind: 'cactus' }] })`);
-    await chrome.waitFor(`__dp.state === 'over'`, 4000); await sleep(200);
+    t.check(`layout ${w}x${h}: the run is over`, await chrome.waitFor(`__dp.state === 'over'`, 4000)); await ev(`lastRank = { all: { rank: 12 }, animal: { rank: 3 }, week: { all: { rank: 5 } } }`); await sleep(200);
     const clashOver = await ev(textClash);
+    const below = `(() => { const row = document.getElementById('share-row').getBoundingClientRect(), y = row.top * (window.devicePixelRatio || 1) / __dp.K; return [row.height > 0, ...__dp.textBoxes.filter((b) => b.y + b.h > y).map((b) => b.t)]; })()`;
+    // everything a run can end with, and the buttons higher up, as on an iPhone (home bar)
+    for (const up of [14, 34]) {
+      await ev(`document.getElementById('share-row').style.bottom = '${up}px'; showShare(true); coinsRun = 186; coinsMissed = 25; runNote = 'held'; chainRun = 4; daily.done = false; daily.type = 'coins'; daily.n = 500;`); await sleep(150);
+      const under = await ev(below), all = await ev(`__dp.textBoxes.map((b) => b.t).join('|')`);
+      t.check(`layout ${w}x${h}: a full game over screen stays above the buttons (${up} px up)`, under.length === 1 && under[0] === true && (await ev(textClash)).length === 0, [under, await ev(textClash)]);
+      t.check(`layout ${w}x${h}: and the important lines are there (${up} px up)`, ['GAME OVER', 'Monedas: 186', 'Semana #5', 'Nuevo: Gato', 'Logros: '].every((x) => all.toLowerCase().includes(x.toLowerCase())), all);
+    }
     t.check(`layout ${w}x${h}: a full game over screen fits and nothing overlaps`, clashOver.length === 0, clashOver);
   }
   await chrome.send('Emulation.clearDeviceMetricsOverride');
