@@ -35,6 +35,13 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
   /** True the first time a token is used. */
   const spend = (nonce, ttl) => db.run('INSERT OR IGNORE INTO used (nonce, expires) VALUES (?, ?)', nonce, now() + ttl) === 1;
 
+  /** Adds one to the day's totals. The address only keeps one visitor from inflating them, and is not stored. */
+  function count(req, mode, first, band) {
+    if ((mode !== 'open' && !R.PLAY_MODES.includes(mode)) || limited('plays:' + ipOf(req), 240)) return;
+    db.run('INSERT INTO plays (day, mode, acct, first, band, n) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1',
+      new Date(now()).toISOString().slice(0, 10), mode, session(req) ? 1 : 0, first ? 1 : 0, band);
+  }
+
   function sweep() {
     const t = now();
     for (const [k, h] of hits) if (h.until <= t) hits.delete(k);
@@ -115,7 +122,22 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
     },
 
     // a signed token when a run starts: the score is checked against the time gone by. No account needed: you can log in after the run.
-    'GET /api/start': (req) => (limited('start:' + ipOf(req), 600) ? [429, { error: 'rate' }] : [200, { t: tokens.make('run') }]),
+    // ?m=<mode>&f=1: for the daily totals (f: nobody has finished a run on that device)
+    'GET /api/start': (req, res, b, query) => {
+      if (limited('start:' + ipOf(req), 600)) return [429, { error: 'rate' }];
+      if (query.get('m') !== 'open') count(req, query.get('m'), query.get('f') === '1', -1);
+      return [200, { t: tokens.make('run') }];
+    },
+    // { f }: the game was opened (once per tab and day), also if nobody plays. Only for the daily totals.
+    'POST /api/open': (req, res, b) => { count(req, 'open', b.f === true, -1); return [200, { ok: true }]; },
+    // { t, m, f, s }: a run ended, with or without account. Only for the daily totals: each run once, and the points just as a band.
+    'POST /api/end': (req, res, b) => {
+      const tok = tokens.read('run', b.t, R.RUN_TTL_MS);
+      if (!tok || !R.PLAY_MODES.includes(b.m) || !Number.isInteger(b.s) || b.s < 0 || b.s > R.MAX_SCORE) return [400, { error: 'invalid' }];
+      if (!spend('end:' + tok.nonce, R.RUN_TTL_MS)) return [409, { error: 'used' }];
+      count(req, b.m, b.f === true, R.bandOf(b.s));
+      return [200, { ok: true }];
+    },
 
     'POST /api/score': (req, res, b) => {
       const s = session(req);

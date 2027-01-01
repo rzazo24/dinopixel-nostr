@@ -6,6 +6,10 @@ export const ANIMALS = ['dino', 'cat', 'dog', 'bunny', 'chick', 'peng', 'frog', 
 export const GEAR = ['boots', 'scarf', 'collar', 'goggles'];      // shop accessories (shown next to the animal)
 export const TOP = 20;
 export const MAX_SCORE = 999999;
+// the daily totals (table `plays`): how a run is played, and the bands its points fall in
+export const PLAY_MODES = ['normal', 'hard', 'zen', 'duel'];
+export const BANDS = [0, 100, 500, 1000, 2500, 5000, 10000, 20000];
+export const bandOf = (score) => BANDS.findLast((b) => score >= b);
 export const RUN_TTL_MS = 24 * 3600 * 1000;
 export const validBoard = (b) => b === 'all' || ANIMALS.includes(b);
 

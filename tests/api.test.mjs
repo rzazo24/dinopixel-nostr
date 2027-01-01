@@ -181,6 +181,33 @@ try {
   t.check('sessions end after 180 days without use', (await ana.get('/api/me')).status === 401);
   shift = 0;
 
+  /* ---- how much it is played ---- */
+  {
+    const plays = () => site.db.all('SELECT mode, acct, first, band, n FROM plays ORDER BY mode, acct, first, band').map((x) => Object.values(x).join(' '));
+    site.db.run('DELETE FROM plays');
+    const gus = apiClient(B, { ip: '8.8.1.1' }), go = async (c, q) => (await c.get('/api/start' + q)).body.t, end = (c, t, o) => c.post('/api/end', { t, m: 'normal', f: false, s: 30, ...o });
+    const t1 = await go(gus, '?m=normal&f=1'), t2 = await go(gus, '?m=normal'), t3 = await go(gus, '?m=duel');
+    t.check('plays: a start without a mode, or an invented one, is not counted but gets its token', !!(await go(gus, '')) && !!(await go(gus, '?m=x')) && !!(await go(gus, '?m=open')) && plays().join() === 'duel 0 0 -1 1,normal 0 0 -1 1,normal 0 1 -1 1', plays());
+    const e1 = await end(gus, t1, { f: true, s: 499 }), again = await end(gus, t1, { f: true, s: 499 });
+    await end(gus, t2, { s: 500 }); await end(gus, t3, { m: 'duel', s: 30000 });
+    t.check('plays: each end counts once, in its band of points', e1.status === 200 && again.status === 409 && plays().join() === 'duel 0 0 -1 1,duel 0 0 20000 1,normal 0 0 -1 1,normal 0 0 500 1,normal 0 1 -1 1,normal 0 1 100 1', plays());
+    const t4 = await go(gus, '');
+    t.check('plays: odd ends are refused', (await Promise.all([{ t: 'x' }, { s: -1 }, { s: 1.5 }, { s: 1e9 }, { m: 'x' }].map((o) => end(gus, t4, o)))).every((r) => r.status === 400) && plays().length === 6);
+    const pia = apiClient(B, { ip: '8.8.1.2' }); await pia.login();
+    const t5 = await go(pia, '?m=hard'); await end(pia, t5, { m: 'hard', s: 12000 });
+    t.check('plays: counting a run does not spend it for the ranking', (await pia.post('/api/score', { animal: 'dino', score: 20, t: t5 })).status === 200);
+    t.check('plays: with an account, apart; and nothing says whose', plays().filter((x) => x.startsWith('hard')).join() === 'hard 1 0 -1 1,hard 1 0 10000 1' && !JSON.stringify(site.db.all('SELECT * FROM plays')).includes(pia.pubkey.slice(0, 16)) && !JSON.stringify(site.db.all('SELECT * FROM plays')).includes('8.8.1'));
+    await gus.post('/api/open', { f: true }); await gus.post('/api/open', {}); await pia.post('/api/open', {});
+    t.check('plays: opening the game is counted, and is not a run', plays().filter((x) => x.startsWith('open')).join() === 'open 0 0 -1 1,open 0 1 -1 1,open 1 0 -1 1', plays());
+    const d0 = new Date(Date.now() + shift).toISOString().slice(0, 10);
+    site.db.run("INSERT INTO plays VALUES ('2026-01-05', 'zen', 0, 0, -1, 7)");
+    const out = admin(site.db, site.app.nostr, ['plays']), cells = (re, s = out) => (s.split('\n').find((l) => re.test(l)) || '').trim().split(/\s+/).join(' ');
+    t.check('plays: the owner sees the days and the points', cells(new RegExp('^' + d0)) === d0 + ' 3 1 4 4 3 1 1 0' && cells(/^100-499/) === '100-499 1 1' && cells(/^500-999/) === '500-999 1 0' && cells(/^20000\+/) === '20000+ 1 0' && !/2026-01-05/.test(out), out);
+    t.check('plays: as many days as asked', cells(/^2026-01-05/, admin(site.db, site.app.nostr, ['plays', '3650'])) === '2026-01-05 0 0 7 0 7 0 0 7');
+    for (let i = 0; i < 300; i++) await go(gus, '?m=normal');
+    t.check('plays: one address cannot inflate them without end', plays().find((x) => x.startsWith('normal 0 0 -1')).split(' ')[4] < 241 && !!(await go(gus, '?m=normal')), plays());
+  }
+
   /* ---- weeks, limits ---- */
   const id = (iso) => R.weekInfo(Date.parse(iso)).id;
   t.check('weeks: Monday 00:00 UTC starts one, also across a new year', id('2026-10-18T23:59:59Z') === '2026-10-12' && id('2026-10-19T00:00:00Z') === '2026-10-19' && id('2027-01-01T12:00:00Z') === '2026-12-28');

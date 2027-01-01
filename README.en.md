@@ -356,9 +356,12 @@ your position). Names and pictures come from Nostr profiles; pictures go through
 - **Privacy:** we store your public key, your profile's name and picture, your best scores and your progress. The IP is used for a moment, in
   memory, to limit submissions. *Delete my data* removes everything from the server (if an account is banned from the ranking, only that fact is kept) and asks relays to delete the events (NIP-09);
   relays usually do, but nobody can make them.
+- **How much it is played:** the server adds up how many times the game is opened and the runs of each day, also without an account: how many start
+  and how many end, in which mode, within which points, whether an account was logged in and whether it was the first one on that device. Only the totals are kept: no IP, no
+  identifiers, no line per run.
 
 The server is in [server/](server/): Node 24, SQLite and `nostr-tools`. Endpoints: `GET /api/challenge`, `POST /api/login`,
-`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` and
+`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/open`, `POST /api/end`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` and
 `POST /api/delete`.
 
 ### Looking after the ranking
@@ -370,6 +373,7 @@ The server is in [server/](server/): Node 24, SQLite and `nostr-tools`. Endpoint
 ./scripts/admin.sh top                # the board, with everybody's npub
 ./scripts/admin.sh remove npub1...    # takes their scores away (they can go on playing)
 ./scripts/admin.sh ban npub1... why   # takes them away and accepts no more; unban undoes it, bans lists them
+./scripts/admin.sh plays 30           # how much it was played in the last 30 days (14 if not said)
 ```
 
 When a published score is taken away, relays are asked to delete it (NIP-09).
@@ -424,7 +428,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v10';   // -> 'dinopixel-nostr-v11', ...
+const CACHE = 'dinopixel-nostr-v11';   // -> 'dinopixel-nostr-v12', ...
 ```
 
 Install notes:

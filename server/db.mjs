@@ -21,6 +21,10 @@ export function openDb(file) {
     -- records that somebody has to look at before they count: the best one of each player and animal
     CREATE TABLE IF NOT EXISTS held (id INTEGER PRIMARY KEY, pubkey TEXT NOT NULL, animal TEXT NOT NULL, score INTEGER NOT NULL, gear TEXT, hard INTEGER NOT NULL, upg INTEGER NOT NULL,
       seconds INTEGER NOT NULL, covered INTEGER NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE (pubkey, animal)) STRICT;
+    -- how much the game is played: totals of each day (UTC) and nothing else, no run or player can be told apart. band: -1, runs started; if not, runs
+    -- finished with at least those points; mode 'open' is not a run but the page being opened. acct: played with an account. first: whoever played had not finished a run on that device before
+    CREATE TABLE IF NOT EXISTS plays (day TEXT NOT NULL, mode TEXT NOT NULL, acct INTEGER NOT NULL, first INTEGER NOT NULL, band INTEGER NOT NULL, n INTEGER NOT NULL,
+      PRIMARY KEY (day, mode, acct, first, band)) STRICT;
     CREATE TABLE IF NOT EXISTS bans (pubkey TEXT PRIMARY KEY, why TEXT, at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, event TEXT NOT NULL, since INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL) STRICT;
   `);

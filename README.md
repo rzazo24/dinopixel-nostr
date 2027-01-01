@@ -360,9 +360,12 @@ así que quien la aloja no ve a los jugadores.
 - **Privacidad:** se guardan tu clave pública, el nombre y la foto de tu perfil, tus mejores puntuaciones y tu partida. La IP se usa un
   momento, en memoria, para limitar envíos. *Borrar mis datos* lo elimina todo del servidor (si una cuenta está expulsada del ranking, se conserva solo ese dato) y pide a los relés que borren los
   eventos (NIP-09); los relés suelen hacer caso, pero no se les puede obligar.
+- **Cuánto se juega:** el servidor suma las veces que se abre el juego y las partidas de cada día, también sin cuenta: cuántas empiezan y cuántas
+  acaban, en qué modo, entre qué puntos, si había una cuenta puesta y si era la primera en ese dispositivo. Solo guarda los totales: ni IP, ni identificadores, ni una
+  línea por partida.
 
 El servidor está en [server/](server/): Node 24, SQLite y `nostr-tools`. Endpoints: `GET /api/challenge`, `POST /api/login`,
-`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` y
+`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/open`, `POST /api/end`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` y
 `POST /api/delete`.
 
 ### Cuidar del ranking
@@ -374,6 +377,7 @@ El servidor está en [server/](server/): Node 24, SQLite y `nostr-tools`. Endpoi
 ./scripts/admin.sh top                # el ranking, con el npub de cada uno
 ./scripts/admin.sh remove npub1...    # quita sus puntuaciones (puede seguir jugando)
 ./scripts/admin.sh ban npub1... motivo   # las quita y no admite más; unban lo deshace, bans los lista
+./scripts/admin.sh plays 30           # cuánto se ha jugado en los últimos 30 días (14 si no se dice)
 ```
 
 Al quitar una puntuación publicada se pide a los relés que la borren (NIP-09).
@@ -429,7 +433,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v10';   // -> 'dinopixel-nostr-v11', ...
+const CACHE = 'dinopixel-nostr-v11';   // -> 'dinopixel-nostr-v12', ...
 ```
 
 Notas de instalación:

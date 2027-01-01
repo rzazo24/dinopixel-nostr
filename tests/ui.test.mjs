@@ -71,6 +71,29 @@ try {
   })();
   t.check('menu fits a 844x340 landscape phone without scrolling', overflow <= 0, overflow);
 
+  /* ---- how much it is played (daily totals) ---- */
+  {
+    const plays = () => site.db.all("SELECT mode, acct, first, band, n FROM plays WHERE mode <> 'open' ORDER BY mode, first, band").map((x) => Object.values(x).join(' ')).join();
+    const counted = async (want) => { for (let i = 0; i < 40 && plays() !== want; i++) await sleep(100); return plays() === want; };
+    const endAt = async (pts) => { await noObstacles(); await chrome.waitFor('!!runToken', 4000); await ev(`score = ${pts}; die()`); await ev(`clearInterval(window.__clr)`); };
+    const opened = () => site.db.all("SELECT first, n FROM plays WHERE mode = 'open' ORDER BY first").map((x) => Object.values(x).join(' ')).join();
+    await fresh(); await ev('sessionStorage.clear()'); site.db.run('DELETE FROM plays');
+    await chrome.goto(url, 1400); await chrome.goto(url, 1400);
+    t.check('plays: opening the game counts once per tab, also if it is loaded again', opened() === '1 1' && plays() === '', [opened(), plays()]);
+    await ev(`sessionStorage.setItem('dp-open', '2026-01-01'); document.dispatchEvent(new Event('visibilitychange'))`); await sleep(500);
+    t.check('plays: and again when it is looked at another day', opened() === '1 2', opened());
+    await startRun(); await endAt(1200);
+    t.check('plays: the first run on a device counts as such, with its points, without an account', await counted('normal 0 1 -1 1,normal 0 1 1000 1'), plays());
+    await sleep(700); await click('acct-close'); await click('home'); await startRun(); await endAt(5);
+    t.check('plays: the next one is not the first, and a very short one counts too', await counted('normal 0 0 -1 1,normal 0 0 0 1,normal 0 1 -1 1,normal 0 1 1000 1'), plays());
+    site.db.run('DELETE FROM plays'); await ev(`localStorage.setItem('dp-mode', 'zen')`); await chrome.goto(url, 1400);
+    await startRun(); const zen = await counted('zen 0 0 -1 1'), seen = plays();
+    await ev(`localStorage.setItem('dp-mode', 'normal')`); await chrome.goto(url + '&duel=abc.50.cat.h.ANA', 1400); site.db.run('DELETE FROM plays');
+    await startRun(); await endAt(60);
+    t.check('plays: zen runs and duels go apart', zen && await counted('duel 0 0 -1 1,duel 0 0 0 1'), [seen, plays()]);
+    await fresh();
+  }
+
   /* ---- overlays ---- */
   await click('help-btn'); await sleep(200);
   t.check('help opens with 3 tabs', !(await hidden('help')) && (await ev(`document.querySelectorAll('#help .tab').length`)) === 3);

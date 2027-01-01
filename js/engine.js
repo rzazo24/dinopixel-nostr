@@ -13,6 +13,7 @@ let recordBeat = false, duelBeat = false;                // "Nuevo récord!" / "
 let runSeed = 0, spawnN = 0, rand = Math.random;         // this run's course (see duel.js): every spawn draws from its own stream
 let items = [], coinsRun = 0, coinsMissed = 0, magnetT = 0, starT = 0, slowT = 0;   // pickups (see addItems); coins that went by uncollected
 let banner = { text: '', t: 0 }, newlyUnlocked = [];
+let runFirst = false;                                    // nobody had finished a run on this device when it started
 let runToken = null, lastRank = null, pendingRun = null, runNote = '';   // runNote: why a run did not go straight to the board ('held', 'out')
 let biome = 0, biomePrev = 0, biomeT = 1, gear = 'none';   // gear: the accessory worn this run (fixed at the start)   // online ranking (see the ranking section below)
 let bufT = 0, shakeT = 0, popups = [], combo = 0, patternQ = [];
@@ -151,7 +152,8 @@ function start() {
   lastRank = null; runNote = '';
   runToken = null;
   showShare(false);
-  api('/api/start').then((r) => { if (r.ok && r.data.t) runToken = r.data.t; });   // signed token: lets the server check run time vs score
+  runFirst = stats.runs === 0;
+  api('/api/start' + (RANKED ? '?m=' + playMode() + (runFirst ? '&f=1' : '') : '')).then((r) => { if (r.ok && r.data.t) runToken = r.data.t; });   // signed token: lets the server check run time vs score
 }
 
 function die() {
@@ -170,7 +172,7 @@ function die() {
   cloudSaveSoon();                                      // cloud copy (if enabled) a moment after each run
   checkAch();
   saveStats();
-  submitRun();
+  countEnd(); submitRun();
   showShare(score >= DUEL_MIN);
 }
 

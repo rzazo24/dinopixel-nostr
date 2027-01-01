@@ -34,6 +34,18 @@ const BEAT_MS = 8000;
 function beat() { if (runToken && inGame && state === 'running' && onRecord()) api('/api/beat', { t: runToken, s: Math.floor(score) }); }
 setInterval(() => { if (!paused) beat(); }, BEAT_MS);
 
+// How much the game is played: the server only adds one to the totals of the day (README, "Privacidad").
+const playMode = () => (duel ? 'duel' : runMode);
+function countEnd() { if (RANKED && runToken) api('/api/end', { t: runToken, m: playMode(), f: runFirst, s: Math.floor(score) }); }
+// The game was opened: once per tab and day, also after a reload or an update (sessionStorage goes away with the tab).
+function countOpen() {
+  if (!RANKED || document.hidden) return;
+  const day = new Date().toISOString().slice(0, 10);
+  try { if (sessionStorage.getItem('dp-open') === day) return; sessionStorage.setItem('dp-open', day); } catch { return; }
+  api('/api/open', { f: stats.runs === 0 });
+}
+countOpen(); document.addEventListener('visibilitychange', countOpen);
+
 function submitRun() {
   const sc = Math.floor(score);
   if (sc < 20 || !runToken) return;                 // trivial runs and runs without a server token are not ranked

@@ -27,6 +27,8 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
 - Anti-cheat: the game reports its score every 8 s (`beat` in ranking.js, table `runs`); LIMIT and EXPERT in rules.mjs come from measuring the game
   playing itself. **If a change makes points come faster (speed, combos, coins, prizes), measure again**, or good players end up under review.
   [server/scores.mjs](server/scores.mjs) decides; [server/admin.mjs](server/admin.mjs) are the owner's commands.
+- Daily totals (table `plays`, `./scripts/admin.sh plays`): only sums per day. Do not add anything that tells players or runs apart, and keep the
+  README's privacy text in step.
 - Changes are made only in this game: dinopixel-game (the original) is not modified from here.
 - Names and pictures come from strangers' profiles: always text nodes, always `cleanName`, pictures only through `/avatar`.
 - The CSP lives in [deploy/dino.caddy.template](deploy/dino.caddy.template) and the tests apply it: no inline scripts, nothing from other origins.
