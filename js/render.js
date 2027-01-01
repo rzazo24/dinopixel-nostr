@@ -37,6 +37,7 @@ function ghostImg(img) {
 // In a duel it is your rival's animal instead, where their run ended.
 const ghostX = (pts = duel ? duel.score : hi) => PX + (pts - score) / (0.12 * (animal.id === 'peng' ? 1.5 : 1));
 function drawGhost() {
+  if (race && state === 'running') return drawRivals();
   if (state !== 'running' || runMode === 'zen' || !(duel || hi > 0)) return;
   const x = ghostX();
   if (x > W + 60 || x < -60) return;
@@ -388,6 +389,7 @@ function draw() {
   if (perks.size && state !== 'ready') drawPerks();
   if (!hudBottom || flapT % 30 < 1) measureHud();                // (also right after the stage shows up)
   let my = drawHUD();
+  if (race && state === 'running' && !maze && !portal && !paused) my += drawTrack(my);
   // in-run messages stack under the HUD (the game over screen lists unlocks and achievements itself)
   if (portal && !portal.out && state === 'running' && !paused) my += pixFit(L('Fase especial: ', 'Bonus stage: ') + portal.name, my, 2, '#ffd23f');
   else if (banner.t > 0 && state === 'running' && !paused) my += pixFit(banner.text, my, 2, '#ffd23f');
@@ -414,15 +416,17 @@ function draw() {
   } else if (state === 'ready') {
     const lines = [{ t: animal.name, s: 4, gap: 4 }, { t: L('Toca la pantalla o pulsa espacio', 'Tap the screen or press space'), s: 2 },
       { t: ABILITY[animal.id][0] + ': ' + ABILITY[animal.id][1], s: 2, c: '#ffd23f', gap: 4 }];
-    const md = duel ? duel.mode : mode;
+    const md = race ? 'normal' : duel ? duel.mode : mode;
+    if (race) lines.push({ t: L('Carrera del día: intento ', 'Race of the day: try ') + (RACE_TRIES + 1 - race.left) + L(' de ', ' of ') + RACE_TRIES, s: 2, c: '#7fd0ff', gap: 2 });
     if (duel) lines.push({ t: L('Duelo: supera los ' + duel.score + ' de ' + duel.name, 'Duel: beat the ' + duel.score + ' of ' + duel.name), s: 2, c: '#ffd23f', gap: 2 });
     if (md !== 'normal') lines.push({ t: md === 'zen' ? L('Modo zen: no puedes perder, no cuenta', 'Zen mode: you cannot lose, nothing counts') : L('Modo difícil: más rápido y más pájaros', 'Hard mode: faster, more birds'), s: 2, c: md === 'zen' ? '#9be564' : '#ff6b6b', gap: 2 });
-    lines.push({ t: daily.done ? L('Reto del día: completado', 'Daily challenge: done') : L('Reto: ', 'Challenge: ') + dailyText(daily), s: 2, c: '#9be564' });
+    if (!race) lines.push({ t: daily.done ? L('Reto del día: completado', 'Daily challenge: done') : L('Reto: ', 'Challenge: ') + dailyText(daily), s: 2, c: '#9be564' });
     stackLines(lines, ty - 14, my);
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(0, 0, W, H);
-    const lines = [{ t: 'Game over', s: 4, c: '#ffd23f', gap: 4 }, { t: L('Toca o pulsa espacio para reintentar', 'Tap or press space to retry'), s: 2, gap: 6, low: 6 }];
+    const lines = [{ t: 'Game over', s: 4, c: '#ffd23f', gap: 4 }, { t: race && race.left <= 0 ? L('Toca o pulsa espacio para ver la clasificación', 'Tap or press space to see the board') : L('Toca o pulsa espacio para reintentar', 'Tap or press space to retry'), s: 2, gap: 6, low: 6 }];
     const add = (t, c, low) => lines.push({ t, s: 2, c, low });
+    if (race) raceLines().forEach(([t, c]) => add(t, c));
     if (duel) add(duelBeat ? L('Duelo ganado a ', 'Duel won against ') + duel.name + '! +' + (Math.floor(score) - duel.score) : L('Puntos que faltan para superar a ', 'Points left to beat ') + duel.name + ': ' + (duel.score + 1 - Math.floor(score)), duelBeat ? '#ffd23f' : '#ffffff');
     if (coinsRun + coinsMissed) add(L('Monedas: ', 'Coins: ') + coinsRun + ' / ' + (coinsRun + coinsMissed) + (coinsMissed ? L(' - perdidas: ', ' - missed: ') + coinsMissed : ''), '#ffd23f');
     if (chainRun) add(L('Bloques minados: ', 'Blocks mined: ') + chainRun + L(' - tu cadena: ', ' - your chain: ') + chainTip(), '#ff9f43', 5);

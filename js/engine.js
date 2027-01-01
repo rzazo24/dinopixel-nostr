@@ -119,7 +119,7 @@ function reset() {
   chainRun = 0; chainFlash = 0; newAch = []; achQ = []; achShow = { text: '', t: 0 }; runTime = 0;
   biome = 0; biomePrev = 0; biomeT = 1; lap = 0; zoneNo = 0; look = lookPrev = 0;
   gear = gearOf(animal.id);
-  hi = Number(store.get('dp-hi-' + animal.id, '0'));
+  hi = race ? race.best : Number(store.get('dp-hi-' + animal.id, '0'));
 }
 reset();
 
@@ -130,11 +130,12 @@ function endZen() {                                     // back from a zen run: 
   Object.assign(stats, old); zenStats = null; persist.on = true;
 }
 function start() {
+  if (race && !raceReady()) return;
   endZen(); chainFlush();
   dailyStart();
   reset();
-  runMode = duel ? duel.mode : mode;                     // a duel is played in the challenger's mode and on the same course
-  runSeed = duel ? duel.seed : newSeed();
+  runMode = race ? 'normal' : duel ? duel.mode : mode;                     // a duel is played in the challenger's mode and on the same course
+  runSeed = race ? race.seed : duel ? duel.seed : newSeed();
   if (runMode === 'zen') {
     zenStats = JSON.stringify(stats); persist.on = false;   // nothing written while it runs (see saveStats / cloudSave)
     score = zenZone * BIOME_LEN; zoneNo = zenZone; lap = look = lookPrev = lapOf(zenZone); biome = biomePrev = zoneAt(zenZone); mile = Math.floor(score / 100); bossZone = zenZone;
@@ -147,13 +148,15 @@ function start() {
   else if (HALLOWEEN && runMode === 'normal') banner = { text: L('Feliz Halloween!', 'Happy Halloween!'), t: 150 };
   else if (CHRISTMAS && runMode === 'normal') banner = { text: NEWYEAR ? L('Feliz ', 'Happy ') + newYear() + '!' : KINGS ? L('Felices Reyes!', 'Happy Three Kings!') : L('Feliz Navidad!', 'Merry Christmas!'), t: 150 };
   if (duel) banner = { text: L('Duelo: supera los ' + duel.score + ' de ' + duel.name, 'Duel: beat the ' + duel.score + ' of ' + duel.name), t: 200 };
+  if (race) banner = { text: L('Carrera del día!', 'Race of the day!'), t: 150 };
   state = 'running';
   stopMusic(0.05); startMusic(true);
   lastRank = null; runNote = '';
   runToken = null;
   showShare(false);
   runFirst = stats.runs === 0;
-  api('/api/start' + (RANKED ? '?m=' + playMode() + (runFirst ? '&f=1' : '') : '')).then((r) => { if (r.ok && r.data.t) runToken = r.data.t; });   // signed token: lets the server check run time vs score
+  if (race) raceToken();
+  else api('/api/start' + (RANKED ? '?m=' + playMode() + (runFirst ? '&f=1' : '') : '')).then((r) => { if (r.ok && r.data.t) runToken = r.data.t; });   // signed token: lets the server check run time vs score
 }
 
 function die() {
@@ -163,8 +166,9 @@ function die() {
   sfx.die();
   stopMusic(0.2);
   haptic([70, 40, 140]);
-  if (score > hi) { hi = Math.floor(score); store.set('dp-hi-' + animal.id, String(hi)); animalBest[animal.id] = hi; }
-  if (score > best) { best = Math.floor(score); store.set('dp-best', String(best)); }
+  if (race) hi = Math.max(hi, Math.floor(score));        // (its course is known: no records)
+  else if (score > hi) { hi = Math.floor(score); store.set('dp-hi-' + animal.id, String(hi)); animalBest[animal.id] = hi; }
+  if (!race && score > best) { best = Math.floor(score); store.set('dp-best', String(best)); }
   if (duel) duel.best = Math.max(duel.best, Math.floor(score));
   dailyEnd();
   stats.runs++;
@@ -252,7 +256,7 @@ function puff(n) {
 // (low: just run through; high: jump). Rarely, a power-up (POWERS) floats at jump height.
 const COIN_POINTS = 10, RISKY_FROM = 500;
 const LONGER = () => (perks.has('long') ? 1.5 : 1);      // perk: power-ups last longer
-const MAGNET_TIME = () => ((gear === 'scarf' ? 600 : 360) + upg.magnet * 60) * LONGER(), MAGNET_REACH = () => (magnetT <= 0 ? (perks.has('magnet') || animal.id === 'coon' ? PERK_REACH : 0) : gear === 'scarf' ? 260 : 170);   // magnet scarf: 10 s and a longer reach
+const MAGNET_TIME = () => ((gear === 'scarf' ? 600 : 360) + upgNow('magnet') * 60) * LONGER(), MAGNET_REACH = () => (magnetT <= 0 ? (perks.has('magnet') || animal.id === 'coon' ? PERK_REACH : 0) : gear === 'scarf' ? 260 : 170);   // magnet scarf: 10 s and a longer reach
 const BIRD_LEAD = () => (gear === 'goggles' ? speed * 50 : 0);   // aviator goggles: birds start further out, announced at the edge
 // Power-ups and how often each one comes up. Star: +1 multiplier. Clock: slow motion (the whole simulation, jumps included, so
 // nothing becomes impossible to clear). Rocket: you steer it up and down (flyMove, flyDir) after a wavy row of coins,
@@ -270,14 +274,14 @@ function pickPower(r) {
 }
 function addItems(o) {
   const r = rand();
-  if (score > 400 && r < (0.1 + upg.power * 0.012) * (perks.has('powers') ? 2 : 1)) {   // "Más potenciadores": up to 16%
+  if (score > 400 && r < (0.1 + upgNow('power') * 0.012) * (perks.has('powers') ? 2 : 1)) {   // "Más potenciadores": up to 16%
     items.push({ kind: pickPower(rand()), x: o.x + o.w + 120, dy: -80, w: 18, h: 18 });
     tip(items[items.length - 1].kind);
     return;
   }
   if (score < 50 || r > (gear === 'collar' ? 0.85 : 0.5)) return;   // lucky collar: coins after most obstacles
   // risky spots (from 500 points): gold coins worth 2, right above a low/mid bird or high over a cactus (a full jump)
-  if (score > RISKY_FROM && rand() < 0.3 + upg.gold * 0.06 &&   // "Fiebre del oro": up to 60%
+  if (score > RISKY_FROM && rand() < 0.3 + upgNow('gold') * 0.06 &&   // "Fiebre del oro": up to 60%
       !(o.type === 'bird' && o.dy === BIRD_HIGH)) {
     const top = o.type === 'bird' ? o.dy - 22 : -(o.h + 78);
     tip('gold');
@@ -521,6 +525,7 @@ function update(dt) {
   score += fight ? fightPoints(dt) : pts * (animal.id === 'peng' ? 1.5 : 1) * comboMult();   // penguin: +50% points; combos: x2 / x3; a boss in person has its own pace (boss.js)
   if (animal.id === 'peng' && !fight) stats.slidePts += pts * 0.5;
   runTime += dt / 60 / simPace();                             // real seconds survived in this run
+  if (race) raceStep(dt);
   stats.longestRun = Math.max(stats.longestRun || 0, runTime);
   worldX += speed * dt;
   animT += speed * dt;
@@ -558,7 +563,7 @@ function update(dt) {
   if (runMode !== 'zen') checkQuest();
   if (runMode !== 'zen') { dailyCheck(); weeklyCheck(); }
   if (!recordBeat && hi > 0 && score > hi && runMode !== 'zen') {   // overtaking the record ghost
-    recordBeat = true; banner = { text: L('Nuevo récord!', 'New record!'), t: 150 }; sfx.ach(); haptic([30, 40, 30]);
+    recordBeat = true; banner = { text: race ? L('Tu mejor carrera de hoy!', 'Your best race today!') : L('Nuevo récord!', 'New record!'), t: 150 }; sfx.ach(); haptic([30, 40, 30]);
   }
 
   if (duel && !duelBeat && Math.floor(score) > duel.score) {   // overtaking the rival's ghost: the duel is won, however far the run goes

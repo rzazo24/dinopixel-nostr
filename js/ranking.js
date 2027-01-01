@@ -31,11 +31,11 @@ const RANKED = rankable(location.search) || location.hostname === 'localhost';
 const onRecord = () => RANKED && runMode !== 'zen' && !duel;   // a run that can enter the ranking
 // The server follows the run: a score that nobody saw grow does not enter just like that (see server/rules.mjs).
 const BEAT_MS = 8000;
-function beat() { if (runToken && inGame && state === 'running' && onRecord()) api('/api/beat', { t: runToken, s: Math.floor(score) }); }
+function beat() { if (runToken && inGame && state === 'running' && onRecord()) api('/api/beat', { t: runToken, s: Math.floor(score), ...(race ? { r: Math.round(raceT * 10) / 10 } : {}) }); }
 setInterval(() => { if (!paused) beat(); }, BEAT_MS);
 
 // How much the game is played: the server only adds one to the totals of the day (README, "Privacidad").
-const playMode = () => (duel ? 'duel' : runMode);
+const playMode = () => (race ? 'race' : duel ? 'duel' : runMode);
 function countEnd() { if (RANKED && runToken) api('/api/end', { t: runToken, m: playMode(), f: runFirst, s: Math.floor(score) }); }
 // The game was opened: once per tab and day, also after a reload or an update (sessionStorage goes away with the tab).
 function countOpen() {
@@ -47,6 +47,7 @@ function countOpen() {
 countOpen(); document.addEventListener('visibilitychange', countOpen);
 
 function submitRun() {
+  if (race) { raceEnd(); return; }
   const sc = Math.floor(score);
   if (sc < 20 || !runToken) return;                 // trivial runs and runs without a server token are not ranked
   if (!onRecord()) return;                         // zen runs are never ranked; nor duels: their course is known and can be practised
@@ -77,7 +78,9 @@ async function sendScore(run) {
   else if (r.status === 401) { sessionLost(); pendingRun = run; }
   else if (pk && retryable(r)) queueRun(run, pk);
 }
-const noteText = (k) => (k === 'held' ? L('Récord en revisión: saldrá cuando se compruebe', 'Record under review: it will show once checked') : L('Esta cuenta no puede entrar en el ranking', 'This account cannot enter the ranking'));
+const RACE_NOTES = { tries: L('No te quedaban intentos: esta carrera no cuenta', 'You had no tries left: this race does not count'), day: L('Ya hay otra carrera: esta no cuenta', 'There is a new race: this one does not count'),
+  offline: L('Sin conexión al empezar: esta carrera no cuenta', 'No connection at the start: this race does not count'), closed: L('La carrera de ese día ya ha terminado', 'The race of that day is over') };
+const noteText = (k) => (/^race-/.test(k) ? RACE_NOTES[k.slice(5)] : k === 'held' ? L('Récord en revisión: saldrá cuando se compruebe', 'Record under review: it will show once checked') : L('Esta cuenta no puede entrar en el ranking', 'This account cannot enter the ranking'));
 function readQueue() {
   try { const q = JSON.parse(store.get('dp-queue', '[]')); return Array.isArray(q) ? q : []; } catch { return []; }
 }
@@ -89,8 +92,8 @@ async function flushQueue() {
   if (!mine.length) return;
   flushing = true;
   const done = new Set();
-  for (const { pk: _, ...run } of mine) {
-    const r = await api('/api/score', run);
+  for (const { pk: _, race: inRace, ...run } of mine) {
+    const r = await api(inRace ? '/api/race' : '/api/score', run);
     if (r.status === 401) { sessionLost(); break; }   // they wait for the player to log in again
     if (!retryable(r)) done.add(run.t);
   }
@@ -207,7 +210,7 @@ async function deleteMyData() {
   if (r.status === 401) { sessionLost(); rankMsg.textContent = L('La sesión ha caducado: entra otra vez para borrar tus datos.', 'Your session has expired: log in again to delete your data.'); return; }
   const pk = account && account.pubkey;
   store.set('dp-queue', JSON.stringify(readQueue().filter((x) => x.pk !== pk)));
-  pendingRun = null; lastRank = null;
+  pendingRun = null; pendingRace = null; lastRank = null;
   ['dp-cloud', 'dp-cloud-rev', 'dp-cloud-tries', 'dp-cloud-at'].forEach((k) => store.set(k, ''));   // the copy in the account is gone; what is on this device stays
   setAccount(null);
   rankMsg.textContent = L('Tus datos se han borrado del servidor.', 'Your data has been deleted from the server.');

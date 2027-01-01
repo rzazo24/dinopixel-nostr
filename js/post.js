@@ -10,14 +10,16 @@ const POST_NAMES = { dino: ['Dino', 'Dino'], cat: ['Gato', 'cat'], dog: ['Perro'
 let postRun = null, postIn = LANG, postStop = null, postSigned = null;   // postSigned: signed but not taken by any relay yet
 
 function postDraft(lang) {                               // the text it starts with, in either language
-  const { pts, name, hard, won } = postRun, n = pts.toLocaleString(lang === 'en' ? 'en-US' : 'es-ES', { useGrouping: 'always' });
+  const { pts, name, hard, won, race: day, rank } = postRun, n = pts.toLocaleString(lang === 'en' ? 'en-US' : 'es-ES', { useGrouping: 'always' });
+  if (day) return lang === 'en' ? n + ' points in today\'s DinoPixel race' + (rank ? ', #' + rank + ' so far' : '') + '. Same course and animal for everybody (' + name[1] + '). Can you beat me?'
+    : n + ' puntos en la carrera del día de DinoPixel' + (rank ? ', voy el #' + rank : '') + '. El mismo recorrido y animal para todos (' + name[0] + '). ¿Me superas?';
   return lang === 'en' ? (won ? 'Duel won! ' : '') + n + ' points with the ' + name[1] + (hard ? ' on hard' : '') + ' in DinoPixel. Can you beat me on the same course?'
     : (won ? '¡Duelo ganado! ' : '') + n + ' puntos con ' + name[0] + (hard ? ' en difícil' : '') + ' en DinoPixel. ¿Puedes superarme en el mismo recorrido?';
 }
 function showPostLang() { $('post-lang').querySelector('span').textContent = postIn === 'en' ? 'Español' : 'English'; }
 function openPost() {
   if (!account) { openAcct(L('Entra con Nostr para publicar tu reto.', 'Log in with Nostr to post your challenge.')); return; }
-  postRun = { pts: Math.floor(score), name: POST_NAMES[animal.id], pk: account.pubkey, hard: runMode === 'hard', won: !!(duel && duelBeat), link: duelLink(runSeed, score, animal, runMode === 'hard', nick) };
+  postRun = { pts: Math.floor(score), name: POST_NAMES[animal.id], pk: account.pubkey, hard: runMode === 'hard', won: !!(duel && duelBeat), race: !!race, rank: race && race.result && race.result.best === Math.floor(score) ? race.result.rank : 0, link: race ? raceLink() : duelLink(runSeed, score, animal, runMode === 'hard', nick) };
   postIn = LANG; postSigned = null;
   postText.value = postDraft(postIn);
   $('post-link').textContent = postRun.link;

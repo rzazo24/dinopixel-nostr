@@ -20,8 +20,13 @@ export const holdScore = (db, pk, s, covered, why) => db.run(`INSERT INTO held (
 /** Off every board and out of the queue, asking the relays to delete what was published. How many rows went. Inside a transaction. */
 export function dropScores(db, nostr, pk) {
   nostr.queueDeletion(pk);
-  return db.run('DELETE FROM scores WHERE pubkey = ?', pk) + db.run('DELETE FROM held WHERE pubkey = ?', pk);
+  return ['scores', 'held', 'races', 'race_runs', 'race_tries'].reduce((n, t) => n + db.run(`DELETE FROM ${t} WHERE pubkey = ?`, pk), 0);
 }
+/** The best of a player in the race of a day; why: it has to wait for a look, apart from the one on the board. */
+export const putRace = (db, pk, day, s, why = null) => db.run(`INSERT INTO races (day, pubkey, held, score, seconds, covered, why, trace, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (day, pubkey, held) DO UPDATE SET score = excluded.score, seconds = excluded.seconds, covered = excluded.covered, why = excluded.why, trace = excluded.trace, at = excluded.at
+  WHERE excluded.score > races.score`, day, pk, why ? 1 : 0, s.score, s.seconds, Math.round(s.covered), why, s.trace, s.at) === 1;
+export const raceBest = (db, pk, day) => db.get('SELECT score FROM races WHERE day = ? AND pubkey = ? AND held = 0', day, pk)?.score ?? 0;
 export const isOut = (db, pk) => !!db.get('SELECT 1 FROM bans WHERE pubkey = ?', pk);
 
 /** What does not look right about a run that is possible, or null. run: what its reports added up to (or undefined). */

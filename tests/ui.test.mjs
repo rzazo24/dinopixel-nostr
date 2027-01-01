@@ -2361,6 +2361,83 @@ try {
   t.check('duel: a zen run has no duel to share', (await ev(`__dp.runMode`)) === 'zen' && (await ev(`refreshShare(); document.querySelector('#share-btn span').textContent`)) === 'Compartir' && (await hidden('post-btn')));
   }
 
+  /* ---- race of the day ---- */
+  {
+    const day = new Date().toISOString().slice(0, 10), yday = new Date(Date.now() - 864e5).toISOString().slice(0, 10), text = (id) => ev(`document.getElementById('${id}').textContent`);
+    const line = (rate, secs) => JSON.stringify(Array.from({ length: secs / 8 }, (_, i) => [(i + 1) * 8, (i + 1) * 8 * rate]));
+    const add = (i, n, rate, secs, d = day) => { const pk = String(i).repeat(64); site.db.run('INSERT OR IGNORE INTO players (pubkey, name) VALUES (?, ?)', pk, n); site.db.run('INSERT INTO races (day, pubkey, held, score, seconds, covered, trace, at) VALUES (?, ?, 0, ?, ?, ?, ?, ?)', d, pk, rate * secs, secs, secs, line(rate, secs), i); };
+    site.db.run('DELETE FROM races'); site.db.run('DELETE FROM race_tries');
+    add(1, '<b>Ana</b>', 20, 80); add(2, 'Ben', 10, 40); add(3, 'Cleo', 30, 80, yday);
+    const key = () => ev(`document.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true}))`), board = () => ev(`[...document.querySelectorAll('#race-body .lb tr')].map((x) => x.textContent)`), boxes = (re) => ev(`__dp.textBoxes.some((b) => ${re}.test(b.t))`);
+    const loaded = () => chrome.waitFor(`!!document.querySelector('#race-body .race-top')`, 6000);
+    const api = async (p) => (await fetch(base + p)).json(), course = await api('/api/race/course');
+    await fresh(`localStorage.setItem('dp-mode', 'hard'); localStorage.setItem('dp-gear', '["boots"]'); localStorage.setItem('dp-gear-${course.animal}', 'boots'); localStorage.setItem('dp-upg', '{"magnet":5,"power":5,"gold":5}'); localStorage.setItem('dp-pace', '0.6'); localStorage.setItem('dp-tips', '0'); localStorage.setItem('dp-hi-${course.animal}', '77'); localStorage.setItem('dp-best', '77')`);
+    await click('race-btn'); await loaded();
+    t.check('race: its screen says who runs, how many tries, who is ahead and who won yesterday', /Hoy corre/.test(await text('race-body')) && /quedan 3 intentos/.test(await text('race-body')) && (await board()).join() === '#1<b>Ana</b>1600,#2Ben400' && /Ayer ganó Cleo con 2400/.test(await text('race-body')), await text('race-body'));
+    t.check('race: names are text', !(await ev(`!!document.querySelector('#race-body b')`)));
+    await esc();
+    t.check('race: Escape closes it', await hidden('race'));
+    await click('race-btn'); await loaded(); await click('race-go');
+    t.check('race: it goes into the game with the animal of the day, yours or not', await chrome.waitFor(`inGame && !!__dp.race`, 6000) && (await ev(`animal.id`)) === course.animal && (await ev(`localStorage.getItem('dp-animal')`)) !== course.animal + '!', await ev(`animal.id`));
+    await sleep(200);
+    t.check('race: the start screen says which try it is', await boxes('/Carrera del día: intento 1 de 3/'), await ev(`__dp.textBoxes.map((b) => b.t)`));
+    await tap(); await noObstacles(); await sleep(300);
+    t.check('race: the course of the server, in normal mode, without gear or upgrades', (await ev(`__dp.runSeed`)) === course.seed && (await ev(`__dp.runMode`)) === 'normal' && (await ev(`__dp.gear`)) === 'none' && (await ev(`['magnet', 'power', 'gold'].every((k) => __dp.upgNow(k) === 0)`)));
+    t.check('race: everybody at the same speed', (await ev(`__dp.simPace()`)) === 0.8 && (await ev(`setPaused(true); document.getElementById('pace2').hidden`)) && (await ev(`setPaused(false); pace`)) === 0.6);
+    t.check('race: the rivals go where they were at that second', await ev(`(() => { const g = __dp.race.rivals[0], r0 = raceT, at = (s) => { raceT = s; return __dp.rivalAt(g).join(); }; const a = [at(0), at(12), at(4), at(80), at(500)].join(' '); raceT = r0; return a; })()`) === '0,false 240,false 80,false 1600,true 1600,true');
+    t.check('race: the bar says what place you are in', await chrome.waitFor(`__dp.textBoxes.some((b) => /^#[123] \\/ 3$/.test(b.t))`, 3000), await ev(`__dp.textBoxes.map((b) => b.t)`));
+    await ev(`raceT = 39; score = 395`); await sleep(120);
+    t.check('race: a rival who is near is seen with their name', await boxes('/^BEN$/'), await ev(`__dp.textBoxes.map((b) => b.t)`));
+    await ev(`raceT = 1`); await sleep(120);
+    t.check('race: ahead of them all, number one', await boxes('/^#1 \\/ 3$/'));
+    await sleep(6500); await ev(`score = Math.max(score, 620)`);   // (the server would not take them any sooner, and a score never goes down)
+    const coins0 = await ev(`stats.coins`); await ev(`__dp.earnCoins(2); die()`); await sleep(300);
+    t.check('race: the end says the best one and the tries left', (await boxes('/Carrera del día - tu mejor: /')) && (await boxes('/Te quedan 2 intentos/')), await ev(`__dp.textBoxes.map((b) => b.t)`));
+    t.check('race: coins count, records do not', (await ev(`stats.coins`)) === coins0 + 2 && (await ev(`localStorage.getItem('dp-hi-${course.animal}')`)) === '77' && (await ev(`localStorage.getItem('dp-best')`)) === '77' && (await ev(`quest.top`)) >= 620);
+    t.check('race: without an account the run waits, apart from the ranking ones', (await ev(`!!pendingRace`)) && !(await ev(`!!pendingRun`)) && (await api('/api/race')).rows.length === 2);
+    await chrome.waitFor(`!document.getElementById('acct').hidden`, 3000);
+    await ev(`window.nostr = { signEvent: async (e) => (await fetch('/__sign?u=racer', { method: 'POST', body: JSON.stringify(e) })).json() }; document.getElementById('acct-ext').hidden = false`); await click('acct-ext');
+    t.check('race: logging in sends it', await chrome.waitFor(`/#2 en la carrera del día/.test(document.getElementById('acct-msg').textContent)`, 8000), await text('acct-msg'));
+    await click('acct-close'); await ev(`setPaused(false)`); await sleep(400);
+    // the second one, with the account
+    await key(); await sleep(400); await noObstacles();
+    t.check('race: again on the same course, and yourself from before on it', (await ev(`state`)) === 'running' && (await ev(`__dp.runSeed`)) === course.seed && (await ev(`__dp.raceField().some((x) => x.me && x.g.s >= 620)`)) && await chrome.waitFor(`!!runToken`, 3000));
+    await ev(`window.__sent = []; { const f0 = window.fetch; window.fetch = (u, o) => { __sent.push([String(u), (o || {}).body]); return f0(u, o); }; }`);
+    await sleep(7500); await ev(`score = Math.max(score, 700)`); await ev(`beat()`);
+    t.check('race: the reports carry the seconds run', await ev(`(() => { const b = __sent.find((x) => x[0] === '/api/beat'); return !!b && typeof JSON.parse(b[1]).r === 'number'; })()`), await ev(`__sent`));
+    await ev(`die()`);
+    t.check('race: the place shows at the end', await chrome.waitFor(`__dp.textBoxes.some((b) => /^Carrera del día: #2 de 3 - tu mejor: \\d{3,4}$/.test(b.t))`, 5000), await ev(`__dp.textBoxes.map((b) => b.t)`));
+    t.check('race: nothing of it goes to the ranking', !(await ev(`__sent.some((x) => /api\\/score/.test(x[0]))`)) && site.db.get('SELECT n FROM race_tries WHERE day = ? AND pubkey = ?', day, await ev(`account.pubkey`)).n === 2);
+    await ev(`window.__shared = null; navigator.share = (d) => { window.__shared = d; return Promise.resolve(); }`); await click('share-btn'); await sleep(200);
+    const sh = await ev(`window.__shared`);
+    t.check('race: sharing it gives the race, not the course', sh.url === base + '/?race' && /carrera del día/.test(sh.text) && !(sh.text + sh.url).includes(String(course.seed)) && !/duel/.test(sh.url), sh);
+    await click('post-btn'); await sleep(200);
+    t.check('race: and so does the note', (await text('post-link')) === base + '/?race' && /voy el #2/.test(await ev(`document.getElementById('post-text').value`)), await ev(`document.getElementById('post-text').value`));
+    await click('post-close');
+    // the third, and no more
+    await sleep(200); await key(); await sleep(300); await chrome.waitFor(`!!runToken`, 3000); await ev(`score = 100; die()`); await sleep(500);
+    t.check('race: a worse one changes nothing, and it was the last', (await boxes('/#2 de 3 - tu mejor: \\d{3,4}$/')) && (await boxes('/No te quedan intentos/')) && (await boxes('/ver la clasificación/')), await ev(`__dp.textBoxes.map((b) => b.t)`));
+    await key(); await loaded();
+    t.check('race: then it goes to the board, with you on it and nothing to run', !(await hidden('race')) && (await hidden('race-go')) && !(await ev(`inGame`)) && (await ev(`document.querySelectorAll('#race-body tr.me').length`)) === 1 && /No te quedan/.test(await text('race-body')), await text('race-body'));
+    t.check('race: your animal and mode are back', (await ev(`__dp.race`)) === null && (await ev(`animal.id`)) === 'dino' && (await ev(`mode`)) === 'hard' && (await ev(`hi`)) === (course.animal === 'dino' ? 77 : 0) && (await ev(`__dp.simPace()`)) === 0.6);
+    await esc();
+    // the link, a duel that was waiting, and no connection
+    site.db.run('DELETE FROM race_tries');
+    await chrome.goto(base + '/index.html?test=1&season=off&extras=off&duel=3039.300.cat.h.RAUL&race', 1600); await loaded();
+    t.check('race: its link opens it, and a reload does not', !(await hidden('race')) && !/race/.test(await ev(`location.search`)) && /duel=3039/.test(await ev(`location.search`)));
+    await click('race-go'); await chrome.waitFor(`inGame && !!__dp.race`, 6000);
+    await ev(`{ const f0 = window.fetch; window.__f0 = f0; window.fetch = (u, o) => (/api\\/start/.test(u) ? Promise.reject(new TypeError('offline')) : f0(u, o)); }`);
+    await tap(); await sleep(400); await noObstacles();
+    t.check('race: a duel waits for it to end', (await ev(`__dp.duel`)) === null && (await ev(`__dp.runMode`)) === 'normal' && (await ev(`__dp.runSeed`)) === course.seed);
+    t.check('race: with no connection at the start it does not count, says so and gives the try back', (await ev(`__dp.banner.text`)) === 'Sin conexión al empezar: esta carrera no cuenta' && (await ev(`__dp.race.left`)) === 3);
+    await ev(`score = 900; die()`); await sleep(400);
+    t.check('race: also at the end', (await ev(`runNote`)) === 'race-offline' && (await ev(`document.getElementById('acct').hidden`)));
+    await ev(`window.fetch = window.__f0; __dp.race.ends = 0`); await key(); await sleep(300);
+    t.check('race: past midnight it does not start the old one again', !(await hidden('race')) && !(await ev(`inGame`)) && (await ev(`__dp.duel.name`)) === 'RAUL');
+    await esc(); await click('duel-quit');
+    await ev(`fetch('/api/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })`); site.db.run('DELETE FROM races'); site.db.run('DELETE FROM race_tries'); site.db.run('DELETE FROM race_runs');
+  }
+
   /* ---- coins counter: collected / came by ---- */
   await fresh(); await startRun('dino'); await noObstacles(); await grounded();
   await ev(`__dp.items.push({ kind: 'coin', x: 60, dy: -30, w: 14, h: 14 }, { kind: 'coin', v: 2, x: 60, dy: -260, w: 18, h: 18 })`);

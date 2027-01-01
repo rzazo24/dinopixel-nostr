@@ -29,6 +29,9 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
   [server/scores.mjs](server/scores.mjs) decides; [server/admin.mjs](server/admin.mjs) are the owner's commands.
 - Daily totals (table `plays`, `./scripts/admin.sh plays`): only sums per day. Do not add anything that tells players or runs apart, and keep the
   README's privacy text in step.
+- Race of the day ([js/race.js](js/race.js), `raceOf` in rules.mjs, tables `races`, `race_tries`, `race_runs`): seed and animal come from the server's secret and the
+  day. While `race` is set, read the shop through `gearOf` / `upgNow`, never `upg` directly. Its seed must not leave in a link (sharing gives `/?race`), and
+  its results are not for the ranking nor for Nostr. The bunker's check of notes must also allow that link.
 - Changes are made only in this game: dinopixel-game (the original) is not modified from here.
 - Names and pictures come from strangers' profiles: always text nodes, always `cleanName`, pictures only through `/avatar`.
 - The CSP lives in [deploy/dino.caddy.template](deploy/dino.caddy.template) and the tests apply it: no inline scripts, nothing from other origins.
@@ -39,7 +42,7 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
 
 `js/*.js` are classic scripts sharing one global scope, loaded in order by [index.html](index.html) (and listed
 in `sw.js`): i18n, sprites, helpers, canvas, audio, progress, chain, duel, engine, scenery, render, maze, cross, chicks, climb, dig, eggs, memo, portal, events, boss, perks, controls, screens, ranking, account, post, daily,
-cloud, menu. A file may only use what earlier files define at load time. Match the existing style: dense
+cloud, race, menu. A file may only use what earlier files define at load time. Match the existing style: dense
 one-liners, short trailing `//` comments, English comments, Spanish file headers.
 
 - **Sprites** are row strings + palette, built with `sprite(rows, pal)` (adds a 1-cell outline margin) and drawn

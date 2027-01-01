@@ -149,6 +149,13 @@ obstacles), with your animal's silhouette running where your run ended. Overtaki
 achievement), and they can send the challenge back. There is no limit of tries. Duels give coins and count for your own
 records, but they don't enter the ranking, because the course can be practised.
 
+**Race of the day:** every day, at 00:00 UTC, there is a new course and a new animal, the same for everybody; you run with that animal even if you do
+not have it. Three tries a day, each spent when it starts, and the best one counts. Shop gear and upgrades do nothing, it is always the normal mode, and the speed is the
+default one (80 % with a mouse, 100 % on a touch screen). You see the silhouettes of the five best, and of your best try, where they were at that second of their
+run, and a bar with everybody's position. It has its own board, with yesterday's winner. It does not count for the ranking or your records, because the course can be
+learnt; coins, challenges and the animals' quests do count. Zones change with the score, so they come sooner to whoever is ahead. You can run without an account (the browser then
+keeps the limit of tries) and log in afterwards to make it count. The link `/?race` opens it.
+
 **Stats:** a tab inside **Achievements** with runs, time played, best score, jumps, dodges, coins collected and
 spent, and each animal's record.
 
@@ -327,7 +334,7 @@ The cryptography ([signer/](signer/), bundled into `js/vendor/signer.js` with `n
 
 ## Posting a challenge
 
-After a run, **Post on Nostr** prepares a note with your score and the duel link. You can change the text and the language; nothing is signed until
+After a run, **Post on Nostr** prepares a note with your score and the duel link (or the one of the race of the day). You can change the text and the language; nothing is signed until
 you press *Post*. It goes out from your account to the write relays in your list (NIP-65), straight from the browser: our server takes no part.
 
 Signing it takes your signer. An extension is asked there and then. For a remote signer, the game keeps the connection on that device (an app key of its
@@ -362,13 +369,15 @@ your position). Names and pictures come from Nostr profiles; pictures go through
 - **Privacy:** we store your public key, your profile's name and picture, your best scores and your progress. The IP is used for a moment, in
   memory, to limit submissions. *Delete my data* removes everything from the server (if an account is banned from the ranking, only that fact is kept) and asks relays to delete the events (NIP-09);
   relays usually do, but nobody can make them.
+- **Race of the day:** the server keeps your best result of each day for a week, how many tries you have used and the points you had every few seconds, which is what
+  draws your silhouette for the others and is deleted when the next day ends. It is not published on Nostr. *Delete my data* removes it too.
 - **How much it is played:** the server adds up how many times the game is opened and the runs of each day, also without an account: how many start
   and how many end, in which mode, within which points, whether an account was logged in and whether it was the first one on that device. Only the totals are kept: no IP, no
   identifiers, no line per run.
 
 The server is in [server/](server/): Node 24, SQLite and `nostr-tools`. Endpoints: `GET /api/challenge`, `POST /api/login`,
-`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/open`, `POST /api/end`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` and
-`POST /api/delete`.
+`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/open`, `POST /api/end`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all`,
+`GET /api/race`, `GET /api/race/course`, `POST /api/race` and `POST /api/delete`.
 
 ### Looking after the ranking
 
@@ -377,6 +386,7 @@ The server is in [server/](server/): Node 24, SQLite and `nostr-tools`. Endpoint
 ./scripts/admin.sh approve 3          # to the board and to Nostr
 ./scripts/admin.sh reject 3           # thrown away
 ./scripts/admin.sh top                # the board, with everybody's npub
+./scripts/admin.sh race 2027-01-02    # the race of a day (today if not said); the ones waiting show in pending as r12
 ./scripts/admin.sh remove npub1...    # takes their scores away (they can go on playing)
 ./scripts/admin.sh ban npub1... why   # takes them away and accepts no more; unban undoes it, bans lists them
 ./scripts/admin.sh plays 30           # how much it was played in the last 30 days (14 if not said)
@@ -434,7 +444,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v14';   // -> 'dinopixel-nostr-v15', ...
+const CACHE = 'dinopixel-nostr-v15';   // -> 'dinopixel-nostr-v16', ...
 ```
 
 Install notes:
@@ -479,6 +489,7 @@ js/             the game, split by topic and loaded in this order:
   daily.js        daily challenge
   post.js         posting a challenge as a note
   cloud.js        saving progress in the account
+  race.js         race of the day
   vendor/signer.js  NIP-07 and NIP-46, made from signer/
   menu.js         menu, settings, install, PWA and test hook
 sw.js           service worker (cache, new version notice)

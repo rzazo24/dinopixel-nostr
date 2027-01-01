@@ -146,6 +146,88 @@ try {
   shift = t0; await until(() => site.db.get('SELECT count(*) n FROM outbox').n === 0);
   }
 
+  /* ---- race of the day ---- */
+  {
+    const t0 = shift, at = (iso) => { shift = Date.parse(iso) - Date.now(); }, wait = (sec) => { shift += sec * 1000; }, day = '2027-03-10', stamp = (x) => ({ ...x, created_at: x.created_at + Math.round(shift / 1000) });
+    at(day + 'T10:00:00Z');
+    const who = async (ip) => { const c = apiClient(B, { ip }); await c.post('/api/login', { event: await c.signLogin(stamp) }); return c; };
+    const adm = (...a) => admin(site.db, site.app.nostr, a, () => Date.now() + shift);
+    const go = (c, d = day) => c.get('/api/start?m=race&d=' + d), info = async (c) => (await c.get('/api/race')).body, course = async (c) => (await c.get('/api/race/course')).body;
+    // pace: points per second; secs: how long
+    const race = async (c, secs, pace, o = {}) => {
+      const t = o.t || (await go(c)).body.t;
+      for (let i = 8; i <= secs; i += 8) { wait(8); await c.post('/api/beat', { t, s: Math.floor(i * pace), r: i }); }
+      return (o.as || c).post('/api/race', { t, score: o.score || Math.floor(secs * pace), r: secs });
+    };
+    // the course
+    const S = 'some secret', days = Array.from({ length: 400 }, (_, i) => R.raceOf(S, R.dayOf(Date.parse('2027-01-01') + i * R.DAY_MS)));
+    t.check('race: every animal comes up once in 13 days, and never twice in a row', days.every((d, i) => !i || d.animal !== days[i - 1].animal) && Object.values(Object.groupBy(days, (d) => Math.floor(Date.parse(d.day) / R.DAY_MS / 13))).slice(1, -1).every((c) => c.length === 13 && new Set(c.map((d) => d.animal)).size === 13), days.slice(0, 14).map((d) => d.animal));
+    t.check('race: a course a day, that depends on the secret', new Set(days.map((d) => d.seed)).size === 400 && R.raceOf('other', '2027-01-01').seed !== days[0].seed && R.raceOf(S, '2027-01-01').seed === days[0].seed && days[0].end === Date.parse('2027-01-02'));
+    const ana2 = await who('9.1.1.1'), ben = await who('9.1.1.2'), guest = apiClient(B, { ip: '9.1.1.3' });
+    profile(ben.user, { name: 'Ben' });
+    const i0 = await info(ana2), c0 = await course(ana2), cg = await course(guest);
+    t.check('race: the same course and animal for everybody, with or without an account', c0.seed === cg.seed && c0.animal === cg.animal && R.ANIMALS.includes(c0.animal) && i0.animal === c0.animal && i0.left === 3 && cg.left === null && c0.endsAt === Date.parse('2027-03-11'), [c0, cg]);
+    t.check('race: the board does not give the course away', !('seed' in i0) && !JSON.stringify(i0).includes(String(c0.seed)));
+    // tries
+    const r1 = await race(ana2, 40, 20);
+    t.check('race: a run enters the board of the day, and only there', r1.body.ok && r1.body.rank === 1 && r1.body.best === 800 && r1.body.left === 2 && (await ana2.get('/api/ranking')).body.me === null && (await info(ana2)).me.s === 800, r1.body);
+    await go(ana2);
+    t.check('race: a try is spent when it starts, even if it never ends', (await info(ana2)).left === 1);
+    const r3 = await race(ana2, 24, 20), r4 = await go(ana2);
+    t.check('race: the best one stays, and after three there are no more', r3.body.best === 800 && r3.body.left === 0 && r4.status === 409 && r4.body.error === 'tries' && !r4.body.t, [r3.body, r4.body]);
+    t.check('race: nothing starts for another day', (await go(ben, '2027-03-11')).body.error === 'day' && (await info(ben)).left === 3);
+    // tokens
+    const tr = (await go(ben)).body.t, normal = (await ben.get('/api/start')).body.t;
+    wait(20);
+    t.check('race: its token is not for the ranking, nor the other way round', (await ben.post('/api/score', { animal: 'dino', score: 50, t: tr })).status === 403 && (await ben.post('/api/race', { score: 50, t: normal })).status === 403);
+    t.check('race: nobody sends the run of another player', (await race(ana2, 0, 0, { t: tr, score: 60 })).status === 403);
+    t.check('race: nor without logging in, or an impossible one', (await guest.post('/api/race', { t: tr, score: 60 })).status === 401 && (await ben.post('/api/race', { t: tr, score: 90000 })).status === 422 && (await ben.post('/api/race', { t: tr, score: 1.5 })).status === 400);
+    t.check('race: each run enters once', (await ben.post('/api/race', { t: tr, score: 60, r: 19 })).status === 200 && (await ben.post('/api/race', { t: tr, score: 61, r: 19 })).status === 409);
+    // silhouettes
+    const rb = await race(ben, 48, 25);
+    const c1 = await course(ana2);
+    t.check('race: the rivals come with how they ran it, and yours apart', rb.body.rank === 1 && c1.rivals.length === 1 && c1.rivals[0].s === 1200 && JSON.stringify(c1.rivals[0].t) === JSON.stringify([[8, 200], [16, 400], [24, 600], [32, 800], [40, 1000], [48, 1200]]) && c1.mine.s === 800 && !('pk' in c1.rivals[0]), c1);
+    t.check('race: a trace that makes no sense is left out', R.traceAdd([[8, 100]], 7, 200, 60).length === 1 && R.traceAdd([[8, 100]], 16, 50, 60).length === 1 && R.traceAdd([], 90, 50, 60).length === 0 && R.traceAdd([], 'x', 50, 60).length === 0 && R.traceAdd([[8, 100]], 16.04, 200, 60)[1][0] === 16);
+    // without an account: the try is spent when the run is sent
+    const tg = (await go(guest)).body;
+    t.check('race: without an account you can run it too', !!tg.t && tg.left === null);
+    const cat = await who('9.1.1.4'), rg = await race(guest, 16, 10, { t: tg.t, as: cat });
+    t.check('race: and it counts if you log in afterwards, as one of your tries', rg.body.ok && rg.body.best === 160 && rg.body.left === 2, rg.body);
+    const tg2 = (await go(guest)).body.t; wait(10);
+    t.check('race: but not as a fourth one', (await ana2.post('/api/race', { t: tg2, score: 90, r: 9 })).body.error === 'tries');
+    // odd ones
+    const tc = (await go(cat)).body.t; wait(600);
+    const odd = await cat.post('/api/race', { t: tc, score: 60000, r: 590 });
+    t.check('race: an odd one waits for a look, and the other stays', odd.body.held === true && odd.body.best === 160 && (await info(cat)).held === 60000 && (await info(ben)).rows[0].s === 1200 && (await info(ben)).held === null, odd.body);
+    const num = (/(r\d+)\. 60000 in the race of 2027-03-10/.exec(adm('pending')) || [])[1];
+    t.check('race: the owner sees it', !!num && /too good for the time followed/.test(adm('pending')), adm('pending'));
+    t.check('race: and can let it in, or not', /in the race/.test(adm('approve', num)) && (await info(ben)).rows[0].s === 60000 && !/60000 in/.test(adm('pending')) && /^1\. 60000 - /.test(adm('race')) && /nobody ran/.test(adm('race', '2027-03-01')));
+    const dan = await who('9.1.1.5'), td = (await go(dan)).body.t; wait(600); await dan.post('/api/race', { t: td, score: 61000, r: 590 });
+    adm('reject', /(r\d+)\. 61000/.exec(adm('pending'))[1]);
+    t.check('race: a rejected one is gone', !/61000/.test(adm('pending')) && (await info(dan)).held === null && (await info(dan)).me === null);
+    adm('ban', nip19.npubEncode(cat.pubkey));
+    t.check('race: a ban also takes you out of it', (await info(ben)).rows[0].s === 1200 && (await race(cat, 16, 10)).body.error === 'out' && (await info(cat)).out === true);
+    // midnight
+    at('2027-03-10T23:59:30Z');
+    const tm = (await go(dan)).body.t, rm = await race(dan, 64, 15, { t: tm });
+    const nd = await info(dan);
+    t.check('race: one started before midnight counts for its day', rm.body.ok && rm.body.best === 960 && nd.day === '2027-03-11' && nd.me === null && nd.left === 3 && nd.total === 0, [rm.body, nd]);
+    t.check('race: the new day has another course, and says who won yesterday', (await course(dan)).seed !== c0.seed && nd.animal !== c0.animal && nd.yesterday.animal === c0.animal && nd.yesterday.rows[0].n === (await info(ben)).yesterday.rows[0].n && nd.yesterday.rows[0].s === 1200 && nd.yesterday.total === 3, nd.yesterday);
+    at('2027-03-10T23:58:00Z'); const tl = (await go(dan)).body.t; at('2027-03-11T00:31:00Z');
+    t.check('race: but not half an hour later', (await dan.post('/api/race', { t: tl, score: 100, r: 50 })).body.error === 'closed');
+    // what is kept
+    const rows = (sql) => site.db.get('SELECT count(*) n FROM ' + sql).n;
+    at('2027-03-11T12:00:00Z'); site.app.sweep();
+    t.check('race: the silhouettes stay the day after', rows('races WHERE trace IS NOT NULL') === 3);
+    at('2027-03-12T00:10:00Z'); site.app.sweep();
+    t.check('race: then they go, and the results stay', rows('races WHERE trace IS NOT NULL') === 0 && rows('races') === 3 && rows('race_tries') === 0 && rows('race_runs') === 0);
+    await ben.post('/api/delete', {});
+    t.check('race: deleting your data takes them too', rows("races WHERE pubkey = '" + ben.pubkey + "'") === 0 && rows('races') === 2);
+    at('2027-03-18T00:10:00Z'); site.app.sweep();
+    t.check('race: after a week there is nothing left', rows('races') === 0);
+    site.db.run('DELETE FROM plays'); shift = t0; await until(() => site.db.get('SELECT count(*) n FROM outbox').n === 0);
+  }
+
   /* ---- progress saved in the account ---- */
   const save = (c, runs, rev, bases = [], more = {}) => c.post('/api/save', { data: { v: 1, keys: { 'dp-stats': JSON.stringify({ runs }) } }, rev: rev.repeat(16), bases: bases.map((x) => x.repeat(16)), ...more });
   const runsOf = (d) => JSON.parse(d.keys['dp-stats']).runs;
@@ -202,8 +284,8 @@ try {
     const d0 = new Date(Date.now() + shift).toISOString().slice(0, 10);
     site.db.run("INSERT INTO plays VALUES ('2026-01-05', 'zen', 0, 0, -1, 7)");
     const out = admin(site.db, site.app.nostr, ['plays']), cells = (re, s = out) => (s.split('\n').find((l) => re.test(l)) || '').trim().split(/\s+/).join(' ');
-    t.check('plays: the owner sees the days and the points', cells(new RegExp('^' + d0)) === d0 + ' 3 1 4 4 3 1 1 0' && cells(/^100-499/) === '100-499 1 1' && cells(/^500-999/) === '500-999 1 0' && cells(/^20000\+/) === '20000+ 1 0' && !/2026-01-05/.test(out), out);
-    t.check('plays: as many days as asked', cells(/^2026-01-05/, admin(site.db, site.app.nostr, ['plays', '3650'])) === '2026-01-05 0 0 7 0 7 0 0 7');
+    t.check('plays: the owner sees the days and the points', cells(new RegExp('^' + d0)) === d0 + ' 3 1 4 4 3 1 1 0 0' && cells(/^100-499/) === '100-499 1 1' && cells(/^500-999/) === '500-999 1 0' && cells(/^20000\+/) === '20000+ 1 0' && !/2026-01-05/.test(out), out);
+    t.check('plays: as many days as asked', cells(/^2026-01-05/, admin(site.db, site.app.nostr, ['plays', '3650'])) === '2026-01-05 0 0 7 0 7 0 0 7 0');
     for (let i = 0; i < 300; i++) await go(gus, '?m=normal');
     t.check('plays: one address cannot inflate them without end', plays().find((x) => x.startsWith('normal 0 0 -1')).split(' ')[4] < 241 && !!(await go(gus, '?m=normal')), plays());
   }

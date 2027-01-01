@@ -20,6 +20,7 @@ const ICONS = {
   lock: ['00111100', '01000010', '01000010', '11111111', '11111111', '11110111', '11110111', '11111111'],
   vibrate: ['00011000', '10011001', '10011001', '10011001', '10011001', '10011001', '00011000', '00000000'],
   help: ['00111100', '01100110', '00000110', '00001100', '00011000', '00000000', '00011000', '00011000'],
+  flag: ['11111110', '11010110', '11101010', '11010110', '11111110', '11000000', '11000000', '11000000'],
   trophy: ['11111111', '10111101', '10111101', '01111110', '00111100', '00011000', '00011000', '00111100'],
   share: ['00010000', '00111000', '01010100', '00010000', '00010000', '10010001', '10000001', '11111111'],
   trash: ['00111100', '11111111', '01000010', '01011010', '01011010', '01011010', '01000010', '01111110'],
@@ -67,7 +68,7 @@ function cycleVol(e) {
 showVol();
 
 /* ---------- game speed ---------- */
-const simPace = () => pace * slowPace();                              // (the turtle used to play 15% slower: too easy with its shell)
+const simPace = () => (race ? racePace() : pace) * slowPace();                              // (the turtle used to play 15% slower: too easy with its shell)
 const PACES = [0.6, 0.7, 0.8, 0.9, 1];
 const fine = !window.matchMedia('(pointer: coarse)').matches;   // mouse/keyboard devices default to 80%
 let pace = Number(store.get('dp-pace', fine ? '0.8' : '1'));
@@ -137,6 +138,7 @@ function setPaused(v) {
   refreshShare();
   if (paused) stopMusic(0.12); else if (inGame && state === 'running') startMusic(false);
   $('fs').hidden = inFs() || installed;
+  $('pace2').hidden = !!race;                            // in the race of the day everybody runs at the same speed
 }
 function enterGame() {
   inGame = true;
@@ -151,7 +153,7 @@ function enterGame() {
 }
 function exitGame() {
   inGame = false;
-  endZen();
+  endZen(); leaveRace();
   runMode = 'normal';
   setPaused(false);
   stage.hidden = true;
@@ -178,7 +180,7 @@ $('home').addEventListener('click', exitGame);
 /* ---------- input ---------- */
 function press() {
   if (maze || perk) return;                                    // no jumping in the maze, nor while choosing a perk
-  if (state === 'ready') { start(); jump(); }
+  if (state === 'ready') { start(); if (state === 'running') jump(); }
   else if (state === 'over') { if (performance.now() - diedAt > 350) start(); }
   else jump();
 }
@@ -188,6 +190,7 @@ document.addEventListener('keydown', (e) => {
   if (!acctEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeAcct(); } return; }
   if (!dailyEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeDaily(); } return; }
   if (!shopEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeShop(); } return; }
+  if (!raceEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeRace(); } return; }
   if (!postEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closePost(); } return; }
   if (!achEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeAch(); } return; }
   if (!rankEl.hidden) { if (e.code === 'Escape') { e.preventDefault(); closeRank(); } return; }

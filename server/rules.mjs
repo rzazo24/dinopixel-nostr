@@ -7,7 +7,7 @@ export const GEAR = ['boots', 'scarf', 'collar', 'goggles'];      // shop access
 export const TOP = 20;
 export const MAX_SCORE = 999999;
 // the daily totals (table `plays`): how a run is played, and the bands its points fall in
-export const PLAY_MODES = ['normal', 'hard', 'zen', 'duel'];
+export const PLAY_MODES = ['normal', 'hard', 'zen', 'duel', 'race'];
 export const BANDS = [0, 100, 500, 1000, 2500, 5000, 10000, 20000];
 export const bandOf = (score) => BANDS.findLast((b) => score >= b);
 export const RUN_TTL_MS = 24 * 3600 * 1000;
@@ -59,6 +59,29 @@ export function weekInfo(now = Date.now()) {
   const d = new Date(now), day = (d.getUTCDay() + 6) % 7;         // Monday = 0
   const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
   return { id: new Date(start).toISOString().slice(0, 10), start, end: start + WEEK_MS };
+}
+
+/* ---- race of the day: one course and one animal for everybody, from 00:00 UTC; both come out of the secret, so nobody can work out tomorrow's ---- */
+export const DAY_MS = 24 * 3600 * 1000;
+export const RACE_TRIES = 3;
+export const RACE_GRACE = 30 * 60 * 1000;                         // a run started before midnight counts for its day if it gets here in time
+export const RACE_KEEP = 7;                                       // days the results are kept (the traces that draw the rivals: until the next day ends)
+export const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
+export const dayBefore = (day, n = 1) => dayOf(Date.parse(day) - n * DAY_MS);
+export function raceOf(secret, day) {
+  const mac = (s) => crypto.createHmac('sha256', secret).update(s).digest();
+  const d = Math.floor(Date.parse(day) / DAY_MS), N = ANIMALS.length, cycle = Math.floor(d / N);
+  // every animal once in each cycle of 13 days, in an order of its own; never the same one two days in a row
+  const order = (c) => ANIMALS.map((a) => [mac(`race-animal:${c}:${a}`).readUInt32BE(0), a]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+  const o = order(cycle);
+  if (o[0] === order(cycle - 1)[N - 1]) [o[0], o[1]] = [o[1], o[0]];
+  return { day, seed: mac('race:' + day).readUInt32BE(0), animal: o[d % N], end: Date.parse(day) + DAY_MS };
+}
+/** Adds a moment of the run (seconds run, points) to its trace, if it makes sense: it only draws a silhouette. */
+export function traceAdd(trace, r, s, elapsed) {
+  const last = trace[trace.length - 1];
+  if (typeof r !== 'number' || !Number.isFinite(r) || r < 0 || r > elapsed + 5 || trace.length >= 400 || (last && (r <= last[0] || s < last[1]))) return trace;
+  return [...trace, [Math.round(r * 10) / 10, s]];
 }
 
 /* ---- names: they come from Nostr profiles, so anyone can write anything in them ---- */

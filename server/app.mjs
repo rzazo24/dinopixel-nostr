@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { verifyEvent } from 'nostr-tools';
 import * as R from './rules.mjs';
 import { createNostr } from './nostr.mjs';
-import { dropScores, holdScore, isOut, isRecord, oddity, putScore } from './scores.mjs';
+import { dropScores, holdScore, isOut, isRecord, oddity, putRace, putScore, raceBest } from './scores.mjs';
 
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 const SESSION_MS = 180 * 24 * 3600 * 1000;
@@ -49,6 +49,11 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
     db.run('DELETE FROM sessions WHERE expires < ?', t);
     db.run('DELETE FROM runs WHERE expires < ?', t);
     db.run("DELETE FROM scores WHERE period <> 'all' AND period < ?", R.weekInfo(t - 2 * R.WEEK_MS).id);
+    const today = R.dayOf(t), yesterday = R.dayBefore(today);
+    db.run('DELETE FROM races WHERE day < ?', R.dayBefore(today, R.RACE_KEEP));
+    db.run('UPDATE races SET trace = NULL WHERE day < ? AND trace IS NOT NULL', yesterday);
+    db.run('DELETE FROM race_tries WHERE day < ?', yesterday);
+    db.run('DELETE FROM race_runs WHERE expires < ?', t);
   }
 
   /* ---- who is asking ---- */
@@ -73,6 +78,30 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
     const ahead = db.get('SELECT count(*) n FROM scores WHERE period = ? AND board = ? AND (score > ? OR (score = ? AND at < ?))', period, board, s.score, s.score, s.at).n;
     return { rank: ahead + 1, best: s.score, total: db.get('SELECT count(*) n FROM scores WHERE period = ? AND board = ?', period, board).n };
   };
+
+  /* ---- race of the day ---- */
+  const race = () => R.raceOf(secret, R.dayOf(now()));
+  const triesLeft = (day, pk) => Math.max(0, R.RACE_TRIES - (db.get('SELECT n FROM race_tries WHERE day = ? AND pubkey = ?', day, pk)?.n ?? 0));
+  const spendTry = (day, pk) => db.run('INSERT INTO race_tries (day, pubkey, n) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1', day, pk);
+  const raceRows = (day, limit) => db.all('SELECT r.*, p.name, p.picture FROM races r LEFT JOIN players p ON p.pubkey = r.pubkey WHERE r.day = ? AND r.held = 0 ORDER BY r.score DESC, r.at LIMIT ?', day, limit);
+  const raceTotal = (day) => db.get('SELECT count(*) n FROM races WHERE day = ? AND held = 0', day).n;
+  function raceStanding(day, pk) {
+    const s = db.get('SELECT score, at FROM races WHERE day = ? AND pubkey = ? AND held = 0', day, pk);
+    return s ? { best: s.score, total: raceTotal(day), rank: 1 + db.get('SELECT count(*) n FROM races WHERE day = ? AND held = 0 AND (score > ? OR (score = ? AND at < ?))', day, s.score, s.score, s.at).n } : null;
+  }
+  // a try is spent when it starts: closing the game half way does not give it back. d: the day the game believes it is
+  function startRace(req, query) {
+    const { day, end } = race(), pk = session(req)?.pubkey || null;
+    if (query.get('d') !== day) return [409, { error: 'day' }];
+    if (pk && !triesLeft(day, pk)) return [409, { error: 'tries', left: 0 }];
+    const t = tokens.make('race');
+    db.tx(() => {
+      if (pk) spendTry(day, pk);
+      db.run('INSERT INTO race_runs (nonce, day, pubkey, expires) VALUES (?, ?, ?, ?)', t.split('.')[1], day, pk, end + R.RACE_GRACE);
+    });
+    count(req, 'race', query.get('f') === '1', -1);
+    return [200, { t, left: pk ? triesLeft(day, pk) : null }];
+  }
 
   const routes = {
     'GET /api/health': () => [200, { ok: true }],
@@ -125,6 +154,7 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
     // ?m=<mode>&f=1: for the daily totals (f: nobody has finished a run on that device)
     'GET /api/start': (req, res, b, query) => {
       if (limited('start:' + ipOf(req), 600)) return [429, { error: 'rate' }];
+      if (query.get('m') === 'race') return startRace(req, query);
       if (query.get('m') !== 'open') count(req, query.get('m'), query.get('f') === '1', -1);
       return [200, { t: tokens.make('run') }];
     },
@@ -132,7 +162,7 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
     'POST /api/open': (req, res, b) => { count(req, 'open', b.f === true, -1); return [200, { ok: true }]; },
     // { t, m, f, s }: a run ended, with or without account. Only for the daily totals: each run once, and the points just as a band.
     'POST /api/end': (req, res, b) => {
-      const tok = tokens.read('run', b.t, R.RUN_TTL_MS);
+      const tok = tokens.read(b.m === 'race' ? 'race' : 'run', b.t, R.RUN_TTL_MS);
       if (!tok || !R.PLAY_MODES.includes(b.m) || !Number.isInteger(b.s) || b.s < 0 || b.s > R.MAX_SCORE) return [400, { error: 'invalid' }];
       if (!spend('end:' + tok.nonce, R.RUN_TTL_MS)) return [409, { error: 'used' }];
       count(req, b.m, b.f === true, R.bandOf(b.s));
@@ -167,11 +197,11 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
       return [200, { ok: true, all: standing('all', 'all', pk), animal: standing('all', animal, pk),
         week: { all: standing(wk.id, 'all', pk), animal: standing(wk.id, animal, pk), endsAt: wk.end } }];
     },
-    // { t, s }: the score of the run being played, every few seconds. No account needed, like the token. Nothing is refused here: what does not
+    // { t, s, r }: the score of the run being played, every few seconds (r, in a race: seconds run, to draw it for the others). No account needed, like the token. Nothing is refused here: what does not
     // add up is noted, and weighs when the score is sent.
     'POST /api/beat': (req, res, b) => {
       if (limited('beat:' + ipOf(req), 1800)) return [429, { error: 'rate' }];
-      const tok = tokens.read('run', b.t, R.RUN_TTL_MS), t = now();
+      const inRace = b.r !== undefined, tok = tokens.read(inRace ? 'race' : 'run', b.t, R.RUN_TTL_MS), t = now();
       if (!tok || !Number.isInteger(b.s) || b.s < 0 || b.s > R.MAX_SCORE) return [400, { error: 'invalid' }];
       if (db.get('SELECT 1 FROM used WHERE nonce = ?', tok.nonce)) return [409, { error: 'used' }];
       const x = db.get('SELECT * FROM runs WHERE nonce = ?', tok.nonce) || { at: tok.ts, score: 0, seconds: 0, odd: null };
@@ -179,7 +209,57 @@ export function createApp({ db, secret, key = null, origin, relays = [], profile
       const odd = x.odd || (step < 0 ? 'the score went down' : step > R.stepFor(since) ? `a jump of ${step} points in ${Math.round(since)} s` : null);
       db.run('INSERT INTO runs (nonce, at, score, seconds, odd, expires) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (nonce) DO UPDATE SET at = excluded.at, score = excluded.score, seconds = excluded.seconds, odd = excluded.odd',
         tok.nonce, t, b.s, x.seconds + Math.min(R.GAP_MAX, since), odd, tok.ts + R.RUN_TTL_MS);
+      const live = inRace && db.get('SELECT trace FROM race_runs WHERE nonce = ?', tok.nonce);
+      if (live) db.run('UPDATE race_runs SET trace = ? WHERE nonce = ?', JSON.stringify(R.traceAdd(JSON.parse(live.trace), b.r, b.s, (t - tok.ts) / 1000)), tok.nonce);
       return [200, { ok: true }];
+    },
+
+    // the race of the day: who is ahead, the tries left and who won yesterday. Not the course: that one comes when you go to run
+    'GET /api/race': (req) => {
+      if (limited('rank:' + ipOf(req), 900)) return [429, { error: 'rate' }];
+      const me = session(req)?.pubkey, { day, animal, end } = race(), before = R.raceOf(secret, R.dayBefore(day));
+      const row = (x, i) => ({ r: i + 1, n: R.nameOf(x.pubkey, x.name), p: x.picture, s: x.score, me: x.pubkey === me });
+      const rows = raceRows(day, R.TOP).map(row), at = me && raceStanding(day, me);
+      return [200, { day, animal, endsAt: end, now: now(), tries: R.RACE_TRIES, left: me ? triesLeft(day, me) : null, total: raceTotal(day), rows,
+        me: at ? { ...row(db.get('SELECT r.*, p.name, p.picture FROM races r LEFT JOIN players p ON p.pubkey = r.pubkey WHERE r.day = ? AND r.held = 0 AND r.pubkey = ?', day, me), at.rank - 1) } : null,
+        yesterday: { animal: before.animal, total: raceTotal(before.day), rows: raceRows(before.day, 3).map(row) },
+        held: me ? db.get('SELECT score FROM races WHERE day = ? AND pubkey = ? AND held = 1', day, me)?.score ?? null : null, out: !!me && isOut(db, me) }];
+    },
+    // what is needed to run it: the course, and how the best ones of the day ran it (and you)
+    'GET /api/race/course': (req) => {
+      if (limited('rank:' + ipOf(req), 900)) return [429, { error: 'rate' }];
+      const me = session(req)?.pubkey, { day, animal, seed, end } = race(), top = raceRows(day, 6).filter((x) => x.pubkey !== me).slice(0, 5);
+      const mine = me && db.get('SELECT score, trace FROM races WHERE day = ? AND pubkey = ? AND held = 0', day, me);
+      const ghost = (x) => ({ s: x.score, t: JSON.parse(x.trace || '[]') });
+      return [200, { day, animal, seed, endsAt: end, now: now(), left: me ? triesLeft(day, me) : null, rivals: top.map((x) => ({ n: R.nameOf(x.pubkey, x.name), ...ghost(x) })), mine: mine ? ghost(mine) : null }];
+    },
+    // { t, score, r }: a race ended. It counts for the day it started in. One started without an account spends its try now.
+    'POST /api/race': (req, res, b) => {
+      const s = session(req);
+      if (!s) return [401, { error: 'login' }];
+      const pk = s.pubkey, score = b.score, tok = tokens.read('race', b.t, R.RUN_TTL_MS), at = now();
+      if (!Number.isInteger(score) || score < 1 || score > R.MAX_SCORE) return [400, { error: 'invalid' }];
+      if (!tok) return [403, { error: 'token' }];
+      const { day, animal, end } = R.raceOf(secret, R.dayOf(tok.ts)), seconds = (at - tok.ts) / 1000;
+      if (at > end + R.RACE_GRACE) return [410, { error: 'closed' }];
+      if (score > R.limitFor(seconds, animal, false)) return [422, { error: 'too_fast' }];
+      if (isOut(db, pk)) return [403, { error: 'out' }];
+      if (limited('score:' + pk, 60) || limited('scoreip:' + ipOf(req), 150)) return [429, { error: 'rate' }];
+      const how = db.tx(() => {
+        const live = db.get('SELECT * FROM race_runs WHERE nonce = ?', tok.nonce);
+        if (!live) return 'used';
+        if (live.pubkey && live.pubkey !== pk) return 'token';
+        if (!live.pubkey) { if (!triesLeft(day, pk)) return 'tries'; spendTry(day, pk); }
+        spend(tok.nonce, R.RUN_TTL_MS);
+        const { why, covered } = oddity(db.get('SELECT * FROM runs WHERE nonce = ?', tok.nonce), { score, animal, hard: 0, seconds }, at);
+        db.run('DELETE FROM runs WHERE nonce = ?', tok.nonce);
+        db.run('DELETE FROM race_runs WHERE nonce = ?', tok.nonce);
+        if (score <= raceBest(db, pk, day)) return 'ok';
+        putRace(db, pk, day, { score, seconds: Math.round(seconds), covered, trace: JSON.stringify(R.traceAdd(JSON.parse(live.trace), b.r, score, seconds)), at }, why);
+        return why ? 'held' : 'ok';
+      });
+      if (how !== 'ok' && how !== 'held') return [how === 'token' ? 403 : 409, { error: how }];
+      return [200, { ok: true, held: how === 'held', left: triesLeft(day, pk), ...(raceStanding(day, pk) || {}) }];
     },
 
     'GET /api/ranking': (req, res, b, query) => {

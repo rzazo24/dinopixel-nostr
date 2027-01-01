@@ -25,6 +25,12 @@ export function openDb(file) {
     -- finished with at least those points; mode 'open' is not a run but the page being opened. acct: played with an account. first: whoever played had not finished a run on that device before
     CREATE TABLE IF NOT EXISTS plays (day TEXT NOT NULL, mode TEXT NOT NULL, acct INTEGER NOT NULL, first INTEGER NOT NULL, band INTEGER NOT NULL, n INTEGER NOT NULL,
       PRIMARY KEY (day, mode, acct, first, band)) STRICT;
+    -- race of the day. races: each player's best of a day (held 0) and, apart, the best one waiting for a look (held 1, with its why); trace: [[seconds, points]...]
+    CREATE TABLE IF NOT EXISTS races (id INTEGER PRIMARY KEY, day TEXT NOT NULL, pubkey TEXT NOT NULL, held INTEGER NOT NULL DEFAULT 0, score INTEGER NOT NULL, seconds INTEGER NOT NULL,
+      covered INTEGER NOT NULL, why TEXT, trace TEXT, at INTEGER NOT NULL, UNIQUE (day, pubkey, held)) STRICT;
+    CREATE TABLE IF NOT EXISTS race_tries (day TEXT NOT NULL, pubkey TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, pubkey)) STRICT;
+    -- races being run; pubkey: who started it, null without an account
+    CREATE TABLE IF NOT EXISTS race_runs (nonce TEXT PRIMARY KEY, day TEXT NOT NULL, pubkey TEXT, trace TEXT NOT NULL DEFAULT '[]', expires INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS bans (pubkey TEXT PRIMARY KEY, why TEXT, at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, event TEXT NOT NULL, since INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL) STRICT;
   `);

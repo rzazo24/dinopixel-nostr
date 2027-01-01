@@ -43,7 +43,10 @@
   <p class="label" data-en="Pick your animal">Elige tu animal</p>
   <div id="picker" class="picker"></div>
   <p class="ability" id="ability"></p>
-  <button id="play" class="big" type="button" data-en="PLAY"><i data-icon="play"></i><span>JUGAR</span></button>
+  <div class="play-row">
+    <button id="play" class="big" type="button" data-en="PLAY"><i data-icon="play"></i><span>JUGAR</span></button>
+    <button id="race-btn" class="small" type="button" data-en="Race of the day"><i data-icon="flag"></i><span>Carrera del día</span></button>
+  </div>
   <p class="hint kb" data-en-html="<b>SPACE</b> <b><i data-icon=&quot;up&quot;></i></b> jump (hold: higher) &nbsp; <b>P</b> pause &nbsp; <b>F</b> fullscreen &nbsp; <b>M</b> sounds &nbsp; <b>N</b> music">
     <b>ESPACIO</b> <b><i data-icon="up"></i></b> saltar (mantén: más alto) &nbsp;
     <b>P</b> pausa &nbsp; <b>F</b> pantalla completa &nbsp; <b>M</b> efectos &nbsp; <b>N</b> música
@@ -144,6 +147,18 @@
       <button id="rank-close" class="small" type="button" data-en="Close"><i data-icon="close"></i><span>Cerrar</span></button>
     </div>
     <p class="rank-privacy" data-en="Your best score with each animal is published on Nostr, next to your public key.">Tu mejor puntuación con cada animal se publica en Nostr, junto a tu clave pública.</p>
+  </div>
+</div>
+<div id="race" class="help" hidden role="dialog" aria-modal="true" aria-label="Carrera del día" data-en-label="Race of the day">
+  <div class="help-box">
+    <h2 data-en="RACE OF THE DAY">CARRERA DEL DÍA</h2>
+    <div class="help-body" id="race-body" tabindex="0"></div>
+    <p class="rank-msg" id="race-msg" role="status"></p>
+    <div class="rank-actions">
+      <button id="race-go" class="small" type="button" hidden data-en="Run"><i data-icon="play"></i><span>Correr</span></button>
+      <button id="race-login" class="small" type="button" hidden data-en="Log in with Nostr"><i data-icon="user"></i><span>Entrar con Nostr</span></button>
+      <button id="race-close" class="small" type="button" data-en="Close"><i data-icon="close"></i><span>Cerrar</span></button>
+    </div>
   </div>
 </div>
 <div id="post" class="help" hidden role="dialog" aria-modal="true" aria-label="Publicar en Nostr" data-en-label="Post on Nostr">
@@ -268,6 +283,7 @@
 <script src="js/post.js"></script>
 <script src="js/daily.js"></script>
 <script src="js/cloud.js"></script>
+<script src="js/race.js"></script>
 <script src="js/menu.js"></script>
 </body>
 </html>

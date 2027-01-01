@@ -119,6 +119,12 @@ function authLink(url) {                                 // some signers ask you
   acctMsg.replaceChildren(L('Acéptalo en ', 'Approve it at '), a);
 }
 async function sendPending() {                           // the run that was waiting for a name
+  if (pendingRace) {
+    const run = pendingRace; pendingRace = null;
+    const { ok, data } = await sendRace(run);
+    acctMsg.textContent = data.held ? noteText('held') : ok && data.rank ? L('¡Guardado! Eres el #' + data.rank + ' en la carrera del día.', 'Saved! You are #' + data.rank + ' in the race of the day.') : raceNote(data.error) ? noteText(raceNote(data.error)) : acctMsg.textContent;
+  }
+  if (!raceEl.hidden) loadRace();
   if (!pendingRun) { flushQueue(); return; }
   const run = pendingRun; pendingRun = null;
   await sendScore(run);
@@ -161,7 +167,7 @@ function closeAcct() {
   stopLogin(); acctIn.value = '';
   acctEl.hidden = true;
   if (acctFor) { acctFor = null; showAccount(); }
-  (!postEl.hidden ? $('post-close') : !rankEl.hidden ? $('rank-close') : inGame ? $('resume') : $('acct-chip')).focus();
+  (!postEl.hidden ? $('post-close') : !raceEl.hidden ? $('race-close') : !rankEl.hidden ? $('rank-close') : inGame ? $('resume') : $('acct-chip')).focus();
 }
 async function logout() {
   acctMsg.textContent = L('Saliendo...', 'Logging out...');

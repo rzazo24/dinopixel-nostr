@@ -153,6 +153,13 @@ secuencia de obstáculos), con la silueta de tu animal corriendo donde acabó tu
 *Duelista*) y puede devolverte el reto. Se puede intentar las veces que haga falta. Los duelos dan monedas y cuentan para
 los récords propios, pero no entran en el ranking, porque el recorrido se puede practicar.
 
+**Carrera del día:** cada día, a las 00:00 UTC, hay un recorrido nuevo y un animal nuevo, los mismos para todos; se corre con ese animal aunque no lo
+tengas. Tres intentos al día, que se gastan al empezar, y cuenta el mejor. Los accesorios y las mejoras de la tienda no hacen nada, siempre es el modo
+normal y la velocidad es la de serie (80 % con ratón, 100 % en pantalla táctil). Ves las siluetas de los cinco mejores, y la de tu mejor intento, por
+donde iban en ese segundo de su carrera, y una barra con la posición de todos. Tiene su propia clasificación, con quién ganó ayer. No cuenta para el ranking ni para tus
+récords, porque el recorrido se puede aprender; las monedas, los retos y las pruebas de los animales, sí. Las zonas cambian con los puntos, así que a quien va por delante
+le llegan antes. Se puede correr sin cuenta (el límite de intentos lo lleva entonces el navegador) y entrar después para que cuente. El enlace `/?race` la abre directamente.
+
 **Estadísticas:** pestaña dentro de **Logros** con partidas, tiempo jugado, mejor puntuación, saltos, esquivas,
 monedas recogidas y gastadas, y el récord de cada animal.
 
@@ -328,7 +335,7 @@ La criptografía ([signer/](signer/), empaquetada en `js/vendor/signer.js` con `
 
 ## Publicar un reto
 
-Al terminar una partida, **Publicar en Nostr** prepara una nota con tu puntuación y el enlace del duelo. Puedes cambiar el texto y el idioma;
+Al terminar una partida, **Publicar en Nostr** prepara una nota con tu puntuación y el enlace del duelo (o el de la carrera del día). Puedes cambiar el texto y el idioma;
 nada se firma hasta que pulsas *Publicar*. Sale de tu cuenta a los relés de escritura de tu lista (NIP-65), directamente desde el
 navegador: nuestro servidor no interviene.
 
@@ -366,13 +373,15 @@ así que quien la aloja no ve a los jugadores.
 - **Privacidad:** se guardan tu clave pública, el nombre y la foto de tu perfil, tus mejores puntuaciones y tu partida. La IP se usa un
   momento, en memoria, para limitar envíos. *Borrar mis datos* lo elimina todo del servidor (si una cuenta está expulsada del ranking, se conserva solo ese dato) y pide a los relés que borren los
   eventos (NIP-09); los relés suelen hacer caso, pero no se les puede obligar.
+- **Carrera del día:** el servidor guarda tu mejor resultado de cada día durante una semana, cuántos intentos llevas y los puntos que tenías cada pocos
+  segundos, que es lo que dibuja tu silueta a los demás y se borra al acabar el día siguiente. No se publica en Nostr. *Borrar mis datos* también lo elimina.
 - **Cuánto se juega:** el servidor suma las veces que se abre el juego y las partidas de cada día, también sin cuenta: cuántas empiezan y cuántas
   acaban, en qué modo, entre qué puntos, si había una cuenta puesta y si era la primera en ese dispositivo. Solo guarda los totales: ni IP, ni identificadores, ni una
   línea por partida.
 
 El servidor está en [server/](server/): Node 24, SQLite y `nostr-tools`. Endpoints: `GET /api/challenge`, `POST /api/login`,
-`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/open`, `POST /api/end`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all` y
-`POST /api/delete`.
+`POST /api/logout`, `GET /api/me`, `GET /api/start`, `POST /api/beat`, `POST /api/open`, `POST /api/end`, `POST /api/score`, `GET /api/ranking?board=all|dino|…&period=week|all`,
+`GET /api/race`, `GET /api/race/course`, `POST /api/race` y `POST /api/delete`.
 
 ### Cuidar del ranking
 
@@ -381,6 +390,7 @@ El servidor está en [server/](server/): Node 24, SQLite y `nostr-tools`. Endpoi
 ./scripts/admin.sh approve 3          # al ranking y a Nostr
 ./scripts/admin.sh reject 3           # se descarta
 ./scripts/admin.sh top                # el ranking, con el npub de cada uno
+./scripts/admin.sh race 2027-01-02    # la carrera de un día (hoy si no se dice); las que esperan salen en pending como r12
 ./scripts/admin.sh remove npub1...    # quita sus puntuaciones (puede seguir jugando)
 ./scripts/admin.sh ban npub1... motivo   # las quita y no admite más; unban lo deshace, bans los lista
 ./scripts/admin.sh plays 30           # cuánto se ha jugado en los últimos 30 días (14 si no se dice)
@@ -439,7 +449,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v14';   // -> 'dinopixel-nostr-v15', ...
+const CACHE = 'dinopixel-nostr-v15';   // -> 'dinopixel-nostr-v16', ...
 ```
 
 Notas de instalación:
@@ -484,6 +494,7 @@ js/             el juego, dividido por temas y cargado en este orden:
   daily.js        reto del día
   post.js         publicar un reto como nota
   cloud.js        guardado de la partida en la cuenta
+  race.js         carrera del día
   vendor/signer.js  NIP-07 y NIP-46, generado desde signer/
   menu.js         menú, ajustes, instalación, PWA y gancho de tests
 sw.js           service worker (caché, aviso de nueva versión)
