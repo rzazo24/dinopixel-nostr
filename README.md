@@ -455,7 +455,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v17';   // -> 'dinopixel-nostr-v18', ...
+const CACHE = 'dinopixel-nostr-v18';   // -> 'dinopixel-nostr-v19', ...
 ```
 
 Notas de instalación:

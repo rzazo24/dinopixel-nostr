@@ -272,7 +272,7 @@ i[data-icon] { display: inline-flex; vertical-align: middle; --c: 2px; }
   .tag { margin: 0; font-size: 8px; }
   .label { margin: 10px 0 12px; font-size: 8px; }
   /* one row that slides sideways: they no longer fit at a readable size */
-  .picker { flex-wrap: nowrap; justify-content: flex-start; gap: 10px; padding: 6px 6px 10px; margin: -6px 0 -10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .picker { flex-wrap: nowrap; justify-content: flex-start; gap: 16px; padding: 6px 6px 10px; margin: -6px 0 -10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .picker::-webkit-scrollbar { display: none; }
   .pick { flex: 1 0 70px; padding: 8px 2px; gap: 6px; font-size: 8px; }
   .pick canvas { width: 42px; height: 42px; }
@@ -731,3 +731,6 @@ button.cube { cursor: pointer; }
 @media (max-width: 420px) { .play-row { gap: 20px; } }
 
 @media (max-width: 520px) and (orientation: portrait) { main { padding-top: calc(66px + env(safe-area-inset-top)); } }   /* upright phone: the title goes under the corner buttons */
+
+/* phone lying down: the buttons' edges are drawn outside them (4 px a side), so the gap must be wider than it looks */
+@media (max-height: 500px) and (orientation: landscape) { .actions { gap: 14px 18px; } .actions .small { padding-left: 8px; padding-right: 8px; } }
