@@ -107,8 +107,8 @@ slower, your jumps included) and a **rocket** (4 s flying after a row of coins t
 or with the arrow keys; nothing hurts you, down low you knock the obstacles away, and the landing is protected; what you pass while flying neither adds to the combo nor breaks it) show up now and then. A counter under the score shows
 the coins of the run against the ones that came by (e.g. **12/15**: 3 got away; the game over screen also says how many you missed), and the **wallet** in the corner of the menu shows the coins you can spend.
 
-**Shop:** coins are spent in the **Shop** (menu button, or tap the wallet): unlock an animal before reaching its
-score (it costs its score divided by 10: cat 100, …, raccoon 3200), buy **colors** (Gold, Shadow, Ice, Bubblegum;
+**Shop:** coins are spent in the **Shop** (menu button, or tap the wallet): unlock the next animal without
+finishing its quest (from 500 coins, the cat, to 12,000, the raccoon), buy **colors** (Gold, Shadow, Ice, Bubblegum;
 300 each) or **hats** (Cap 150, Top hat 250, Cowboy 300, Santa 400, Crown 600). **Gear with powers** (one per animal): **Spring boots** (500, jump 15 % higher), **Magnet scarf** (400, the magnet
 lasts 10 s and reaches further), **Lucky collar** (600, coins after many more obstacles) and **Aviator goggles**
 (700, birds start further away and a red **!** at the edge warns they are coming). On the ranking (global and per
@@ -243,24 +243,28 @@ the next, it reloads by itself on returning to the menu when the season has chan
 
 ## Animals and abilities
 
-You start with the dino; the rest unlock with your **best score** (with any animal): the first at 1000 points, and each one asks for more
-than the last. Whoever had them with the old scale (one every 1000 points, until January 1st 2027) keeps them.
+You start with the dino; each of the others opens with a **quest**, one at a time and in order. What you do in all your runs adds up (except in zen)
+from the moment the one before opened; the menu says which one is next and how far it is. Whoever had animals with the rules of before (the best score,
+until January 1st 2027) keeps them.
 
-| Animal | Points | Ability |
-|---|---|---|
-| Dino | 0 | Classic, no ability |
-| Cat | 1000 | **Double jump**: a second jump in the air |
-| Dog | 2500 | **Shield**: starts every run with a shield (added to the ones it picks up); only that one counts for the *Iron shield* achievement |
-| Bunny | 4000 | **High jump** |
-| Chicken | 6000 | **Glide**: hold while falling |
-| Penguin | 8000 | **Skater**: scores 50 % more points |
-| Frog | 10,000 | **Super jump**: charges by itself while running on the ground; after ~¾ s without jumping, the next jump is much higher (a yellow bar above it tells you) |
-| Fox | 13,000 | **Dodge**: passes through the first bird that hits it; then recharges in 8 s (orange bar = ready) |
-| Turtle | 16,000 | **Shell**: birds can't hurt it |
-| Hedgehog | 20,000 | **Ball**: in the air, swiping down (or pressing down) drops it as a ball that smashes the obstacle it lands on: +30 points (times the combo), it counts as dodged, and it bounces, so it can chain another one. On landing it rolls for a moment. If it smashes nothing, it takes just over 1 s before the next one (white bar). Pits and tremors cannot be smashed |
-| Kangaroo | 24,000 | **Bounce**: jump right as you touch the ground (a moment before or after) and each jump in a row goes higher, up to the third (three little squares above show it). At full height, every bounce gives +20 points (times the combo). Letting go early still cuts the jump short |
-| Rhino | 28,000 | **Charge**: knocks down the first ground obstacle it touches, keeping the combo; then recharges in 20 s (orange bar = ready). No use against birds, pits or tremors |
-| Raccoon | 32,000 | **Sticky paws**: always pulls in nearby coins, and one in 5 counts twice (in the run, not in the bonus stages) |
+If a quest is too hard, the **next** animal can be bought in the shop. And to live it all again, **Start the animals over**, in *Settings*, leaves you
+with only the dino; you keep your coins, records, achievements and everything else you bought.
+
+| Animal | Quest | In the shop | Ability |
+|---|---|---|---|
+| Dino | From the start | - | Classic, no ability |
+| Cat | 1000 points in one run | 500 | **Double jump**: a second jump in the air |
+| Dog | Dodge 200 obstacles | 1000 | **Shield**: starts every run with a shield (added to the ones it picks up); only that one counts for the *Iron shield* achievement |
+| Bunny | Jump 400 times | 1500 | **High jump** |
+| Chicken | Clear 2 bonus stages | 2000 | **Glide**: hold while falling |
+| Penguin | Collect 1000 coins | 3000 | **Skater**: scores 50 % more points |
+| Frog | Beat 60 zone bosses | 4000 | **Super jump**: charges by itself while running on the ground; after ~¾ s without jumping, the next jump is much higher (a yellow bar above it tells you) |
+| Fox | Dodge 250 birds | 5000 | **Dodge**: passes through the first bird that hits it; then recharges in 8 s (orange bar = ready) |
+| Turtle | Complete 10 laps | 6000 | **Shell**: birds can't hurt it |
+| Hedgehog | Dodge 1500 obstacles | 7500 | **Ball**: in the air, swiping down (or pressing down) drops it as a ball that smashes the obstacle it lands on: +30 points (times the combo), it counts as dodged, and it bounces, so it can chain another one. On landing it rolls for a moment. If it smashes nothing, it takes just over 1 s before the next one (white bar). Pits and tremors cannot be smashed |
+| Kangaroo | Clear 5 different bonus stages | 9000 | **Bounce**: jump right as you touch the ground (a moment before or after) and each jump in a row goes higher, up to the third (three little squares above show it). At full height, every bounce gives +20 points (times the combo). Letting go early still cuts the jump short |
+| Rhino | Beat 200 zone bosses | 10500 | **Charge**: knocks down the first ground obstacle it touches, keeping the combo; then recharges in 20 s (orange bar = ready). No use against birds, pits or tremors |
+| Raccoon | Collect 5000 coins | 12000 | **Sticky paws**: always pulls in nearby coins, and one in 5 counts twice (in the run, not in the bonus stages) |
 
 Records are saved per animal in the browser (`localStorage`).
 
@@ -428,7 +432,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v11';   // -> 'dinopixel-nostr-v12', ...
+const CACHE = 'dinopixel-nostr-v12';   // -> 'dinopixel-nostr-v13', ...
 ```
 
 Install notes:

@@ -620,43 +620,87 @@ try {
     t.check('blocks: a damaged chain starts again from the coins', (await ev(`__dp.chainTip()`)) === 2 && (await ev(`__dp.chain.blocks.length`)) === 0);
   }
 
-  /* ---- the scale of the unlocks ---- */
+  /* ---- the quests that open the animals ---- */
   {
     const open = () => ev(`ANIMALS.filter(unlocked).map((a) => a.id).join()`), all13 = 'dino,cat,dog,bunny,chick,peng,frog,fox,turtle,hedge,roo,rhino,coon';
-    await fresh(`localStorage.setItem('dp-best','14088')`);
-    t.check('unlocks: a best of 14088 opens up to the fox', (await open()) === 'dino,cat,dog,bunny,chick,peng,frog,fox', await open());
-    t.check('unlocks: each one asks for more than the last, and costs a tenth', await ev(`ANIMALS.every((a, i) => !i || a.unlock - ANIMALS[i - 1].unlock >= (i > 1 ? ANIMALS[i - 1].unlock - ANIMALS[i - 2].unlock : 0)) && animalPrice(ANIMALS[12]) === 3200`));
     await fresh(`localStorage.setItem('dp-best','14088'); localStorage.removeItem('dp-scale')`);
-    t.check('unlocks: who had them with the old scale keeps them', (await open()) === all13, await open());
+    t.check('quests: who had the animals with the first scale keeps them', (await open()) === all13 && (await ev(`quest.id === null && document.getElementById('tag').textContent.includes('Todos desbloqueados')`)), await open());
     await ev(`location.reload()`); await sleep(1400);
-    t.check('unlocks: also after a reload, and in the save of the account', (await open()) === all13 && (await ev(`(() => { const k = __dp.snapshot().keys; return k['dp-scale'] + JSON.parse(k['dp-bought']).join(); })()`)) === '2turtle,hedge,roo,rhino,coon');
-    await fresh(`localStorage.setItem('dp-best','2600'); localStorage.removeItem('dp-scale')`);
-    t.check('unlocks: the old scale gives no more than what it gave', (await open()) === 'dino,cat,dog');
-    await fresh(`localStorage.removeItem('dp-scale')`); await ev(`localStorage.setItem('dp-best','12000')`); await ev(`best = 12000`); await ev(`location.reload()`); await sleep(1400);
-    t.check('unlocks: somebody new plays with the new scale', (await open()) === 'dino,cat,dog,bunny,chick,peng,frog', await open());
+    t.check('quests: also after a reload, and in the save of the account', (await open()) === all13 && (await ev(`(() => { const k = __dp.snapshot().keys; return k['dp-bought'] === JSON.stringify(ANIMALS.slice(1).map((a) => a.id)) && !!k['dp-quest']; })()`)));
+    await fresh(`localStorage.setItem('dp-best','14088')`);
+    t.check('quests: and with the second one; the next animal has its quest', (await open()) === 'dino,cat,dog,bunny,chick,peng,frog,fox' && (await ev(`quest.id`)) === 'turtle', await open());
+    await fresh(); await ev(`best = 30000; localStorage.setItem('dp-best', '30000'); location.reload()`); await sleep(1400);
+    t.check('quests: a high score opens nothing by itself any more', (await open()) === 'dino', await open());
+
+    await fresh(`localStorage.setItem('dp-stats', JSON.stringify({ dodged: 5000, jumps: 5000, coins: 9000, bosses: 500, birds: 900, laps: 40, mazes: 9 }))`);
+    const card = (id) => ev(`document.querySelector('[data-id=${id}] small').textContent`), tag = () => text2('tag');
+    t.check('quests: the menu says what is next, and how far it is', /Gato: 1000 puntos en una partida \(0 \/ 1000\)/.test(await tag()) && (await card('cat')) === '0%' && (await card('dog')) === '', [await tag(), await card('cat'), await card('dog')]);
+    await startRun(); await ev(`window.__up = update; update = () => 0; tipsOn = false; missions = []; window.__n = []; window.__step = (f) => { obstacles = []; items = []; gap = 1e9; evt = null; boss = null; if (f) f(); P.inv = 1e6; __up(1); }; 1`);
+    await ev(`__step(() => { score = 640; }); die(); draw()`);
+    t.check('quests: the end of the run says it too', await ev(`__dp.textBoxes.some((b) => /^Gato: 1000 puntos en una partida/.test(b.t))`), await ev(`__dp.textBoxes.map((b) => b.t)`));
+    await ev(`start(); __step()`);
+    t.check('quests: the best try stays', (await ev('questNow()')) === 640);
+    await ev(`__step(() => { score = 700; }); __step(() => { score = 1001; })`);
+    t.check('quests: done, it opens its animal and only that one', (await open()) === 'dino,cat' && (await ev(`newlyUnlocked.join() + quest.id`)) === 'Gatodog' && /Gato desbloqueado/.test(await ev('banner.text')), await open());
+    t.check('quests: what was done before does not count for the next', (await ev('questNow()')) === 0);
+    const q = await ev(`(() => { const out = [], more = { dog: ['dodged', 200], bunny: ['jumps', 400], peng: ['coins', 1000], frog: ['bosses', 60], fox: ['birds', 250], turtle: ['laps', 10], hedge: ['dodged', 1500], rhino: ['bosses', 200], coon: ['coins', 5000] };
+      while (quest.id) {
+        const id = quest.id, had = bought.length, n = QUESTS[id].n;
+        if (id === 'chick') { stats.mazes = (stats.mazes || 0) + 1; __step(); out.push(bought.length === had && questNow() === 1); stats.mazes++; __step(); }
+        else if (id === 'roo') { stats.mazes += 9; STAGE_STATS.slice(1, 4).forEach((k) => { stats[k] = (stats[k] || 0) + 1; }); __step(); out.push(bought.length === had && questNow() === 4); stats.memos = (stats.memos || 0) + 1; __step(); }
+        else { const [k, v] = more[id]; out.push(v === n); stats[k] = (stats[k] || 0) + n - 1; __step(); out.push(bought.length === had && questNow() === n - 1); stats[k]++; __step(); }
+        out.push(bought.length === had + 1 && bought.at(-1) === id);
+        if (out.length > 60) break;
+      }
+      return [out.every(Boolean), out.length, !!ach.collector].join(); })()`);
+    t.check('quests: each one needs all of its number, they go in order, and the last one ends the collection', q === 'true,31,true' && (await open()) === all13, [q, await open()]);
+    await ev(`document.getElementById('home').click()`);
+    t.check('quests: nothing is left to open', /Todos desbloqueados/.test(await tag()));
+
+    // zen runs do not count
+    await fresh(`localStorage.setItem('dp-mode', 'zen')`); await startRun(); await ev(`score = 1200; 1`); await sleep(300);
+    t.check('quests: zen runs do not count', (await open()) === 'dino' && (await ev('quest.top')) === 0); await click('home');
+    // a damaged one, or one that is not the next animal's, starts again
+    await fresh(`localStorage.setItem('dp-bought', '["cat"]'); localStorage.setItem('dp-stats', JSON.stringify({ dodged: 70 })); localStorage.setItem('dp-quest', JSON.stringify({ id: 'dog', base: { dodged: 20 }, top: 5 }))`);
+    t.check('quests: the progress is still there another day', (await ev('questNow()')) === 50 && /25%/.test(await card('dog')));
+    for (const bad of ['{{', '{"id":"coon","base":{},"top":0}', '{"id":"dog"}']) { await fresh(`localStorage.setItem('dp-bought', '["cat"]'); localStorage.setItem('dp-stats', JSON.stringify({ dodged: 70 })); localStorage.setItem('dp-quest', '${bad}')`); t.check('quests: damaged or from another animal, it starts again: ' + bad, (await ev('quest.id + questNow()')) === 'dog0'); }
+    await ev(`document.querySelector('[data-id=dog]').click()`); const a1 = await text2('ability'); await ev(`document.querySelector('[data-id=fox]').click()`);
+    t.check('quests: tapping a locked animal says how it opens', /^Perro: esquiva 200 obstáculos \(0 \/ 200\)$/.test(a1) && /desbloquear: Perro/.test(await text2('ability')) && (await ev('animal.id')) === 'dino', [a1, await text2('ability')]);
+
+    // starting over
+    await fresh(ALL + `; localStorage.setItem('dp-animal', 'fox'); localStorage.setItem('dp-hats', '["cap"]'); localStorage.setItem('dp-stats', JSON.stringify({ coins: 700, dodged: 90, runs: 4 }))`);
+    const coins = await ev('balance()'); await click('set-btn'); await click('restart');
+    t.check('start over: it asks first', (await open()) === all13 && /Seguro/.test(await text2('restart')) && /no se puede deshacer/.test(await text2('restart-msg')));
+    await click('restart');
+    t.check('start over: only the dino is left, and it is the one chosen', (await open()) === 'dino' && (await ev('animal.id + quest.id')) === 'dinocat' && (await hidden('restart')));
+    await ev(`location.reload()`); await sleep(1400);
+    t.check('start over: it stays so, with the coins, the record and the hats', (await open()) === 'dino' && (await ev('balance()')) === coins && (await ev('best')) === 40000 && (await ev('ownedHats.join()')) === 'cap' && (await ev('questNow()')) === 0, [await open(), await ev('balance()'), coins]);
+    await fresh(); await click('set-btn');
+    t.check('start over: not offered to who only has the dino', await hidden('restart')); await esc();
   }
 
   /* ---- statistics + shop ---- */
-  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:1500, runs:42, timeSec:5430, jumps:812}))`); await even();
+  await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:2100, runs:42, timeSec:5430, jumps:812}))`); await even();
   await click('ach-btn'); await ev(`document.querySelector('[data-atab=stats]').click()`); await sleep(150);
   const stx = await ev(`document.getElementById('ach-body').textContent`);
   t.check('stats: the statistics tab shows runs, play time and jumps', /Partidas jugadas42/.test(stx) && /1 h 30 min/.test(stx) && /Saltos812/.test(stx), stx.slice(0, 160));
   t.check('stats: it lists a record for each of the 13 animals', (await ev(`document.querySelectorAll('#ach-body .rec').length`)) === 13);
   await esc(); await sleep(100);
   await ev(`document.getElementById('wallet').click()`); await sleep(200);
-  t.check('shop: tapping the wallet opens the shop with the balance', !(await hidden('shop')) && (await ev(`document.getElementById('shop-balance').textContent`)) === '1500');
+  t.check('shop: tapping the wallet opens the shop with the balance', !(await hidden('shop')) && (await ev(`document.getElementById('shop-balance').textContent`)) === '2100');
   const buyFor = (name) => ev(`(() => { const row = [...document.querySelectorAll('#shop-body .item')].find(r => r.querySelector('em').textContent === '${name}'); row.querySelector('.buy').click(); })()`);
   await buyFor('Gato'); await sleep(150);
-  t.check('shop: buying the cat (100) unlocks it and lowers the balance', (await ev(`document.getElementById('shop-balance').textContent`)) === '1400' && (await ev(`!document.querySelector('[data-id=cat]').classList.contains('locked')`)));
-  t.check('shop: spending does not lower the coins collected (achievements keep counting)', (await ev('__dp.stats.coins')) === 1500 && (await ev('__dp.stats.spent')) === 100);
-  await buyFor('Pingüino'); await sleep(150);
-  t.check('shop: buying the penguin (800) leaves 600', (await ev(`document.getElementById('shop-balance').textContent`)) === '600');
-  await buyFor('Zorro'); await sleep(150);
-  t.check('shop: not enough coins -> nothing bought, says how many are missing', (await ev(`document.getElementById('shop-balance').textContent`)) === '600' && /Te faltan 700/.test(await ev(`document.getElementById('shop-msg').textContent`)) && (await ev(`document.querySelector('[data-id=fox]').classList.contains('locked')`)));
+  t.check('shop: buying the cat (500) unlocks it and lowers the balance', (await ev(`document.getElementById('shop-balance').textContent`)) === '1600' && (await ev(`!document.querySelector('[data-id=cat]').classList.contains('locked')`)));
+  t.check('shop: spending does not lower the coins collected (achievements keep counting)', (await ev('__dp.stats.coins')) === 2100 && (await ev('__dp.stats.spent')) === 500);
+  t.check('shop: only the next animal is on sale', (await ev(`document.querySelectorAll('#shop-body .buy').length`)) === 1 && (await ev(`quest.id`)) === 'dog');
+  await buyFor('Perro'); await sleep(150);
+  t.check('shop: then the dog (1000) leaves 600', (await ev(`document.getElementById('shop-balance').textContent`)) === '600');
+  await buyFor('Conejo'); await sleep(150);
+  t.check('shop: not enough coins -> nothing bought, says how many are missing', (await ev(`document.getElementById('shop-balance').textContent`)) === '600' && /Te faltan 900/.test(await ev(`document.getElementById('shop-msg').textContent`)) && (await ev(`document.querySelector('[data-id=bunny]').classList.contains('locked')`)));
   await esc(); await sleep(100);
   t.check('shop: the menu wallet shows what is left to spend', (await ev(`document.getElementById('coins-total').textContent`)) === '600');
   await chrome.goto(base + '/manifest.json', 300); await chrome.goto(url, 1400);
-  t.check('shop: purchases survive a reload', (await ev(`!document.querySelector('[data-id=peng]').classList.contains('locked')`)) && (await ev(`document.getElementById('coins-total').textContent`)) === '600');
+  t.check('shop: purchases survive a reload', (await ev(`!document.querySelector('[data-id=dog]').classList.contains('locked')`)) && (await ev(`document.getElementById('coins-total').textContent`)) === '600');
   // colour skin: the dino's green (#4caf50) disappears from the player once the gold skin is on
   const greenOnPlayer = () => ev(`(() => { const c = document.getElementById('game'), k = __dp.K, g = c.getContext('2d');
     const d = g.getImageData(50 * k, (__dp.GROUND - 50) * k, 50 * k, 50 * k).data; let n = 0;
@@ -856,7 +900,7 @@ try {
   await fresh(ALL); await startRun('hedge'); await ev(`window.__up = update; update = () => 0; tipsOn = false; missions = [];
     window.__h = (h, list = [], pts = 100) => { reset(); state = 'running'; score = pts; gap = 1e9; items = []; evt = null; obstacles = list; P.h = h; P.vy = 0; jumpHeld = true; }; window.__go = (n) => { for (let i = 0; i < n && state === 'running'; i++) __up(1); };
     window.__ob = (x, more) => ({ type: 'mover', kind: 'tumbleweed', x, dy: -28, base: -28, w: 30, h: 30, extra: 0, phase: 0, zone: 'desert', ...more }); 1`);
-  t.check('hedgehog: it is the tenth animal, at 20000 points', await ev(`ANIMALS[9] === animal && animal.id === 'hedge' && animal.unlock === 20000 && best >= 20000`));
+  t.check('hedgehog: it is the tenth animal', await ev(`ANIMALS[9] === animal && animal.id === 'hedge'`));
   const ball = await ev(`(() => { __h(110, [__ob(PX + 70)]); const d = stats.dodged, s = score, k = stats.smashed || 0; fastFall(); const b = P.ball > 0; let n = 0; while (obstacles.length && state === 'running' && n++ < 40) __up(1); const up = P.vy > 0; __go(3); return [b, state, obstacles.length, combo, stats.dodged - d, stats.smashed - k, up, score - s > 30 && score - s < 60, popups.some((p) => p.text === 'Aplastado! +30')].join(); })()`);
   t.check('hedgehog: dropping fast it smashes the obstacle (+30, counts as dodged) and bounces', ball === 'true,running,0,1,1,1,true,true,true', ball);
   t.check('hedgehog: falling without the ball, it hits as anyone', await ev(`(() => { __h(60, [__ob(PX + 80)]); __go(40); return state === 'over'; })()`));
@@ -877,7 +921,7 @@ try {
     window.__as = (id, list = [], pts = 100) => { animal = ANIMALS.find((a) => a.id === id); reset(); state = 'running'; score = pts; gap = 1e9; items = []; evt = null; obstacles = list; jumpHeld = true; }; window.__go = (n) => { for (let i = 0; i < n && state === 'running'; i++) __up(1); };
     window.__top = () => { let m = 0; while (P.h > 0 || P.vy > 0) { __up(1); m = Math.max(m, P.h); } return Math.round(m); };
     window.__ob = (x, more) => ({ type: 'mover', kind: 'tumbleweed', x, dy: -28, base: -28, w: 30, h: 30, extra: 0, phase: 0, zone: 'desert', ...more }); 1`);
-  t.check('new animals: kangaroo, rhino and raccoon, at 24000, 28000 and 32000 points', (await ev(`ANIMALS.slice(10).map((a) => a.id + a.unlock).join()`)) === 'roo24000,rhino28000,coon32000');
+  t.check('new animals: kangaroo, rhino and raccoon are the last ones', (await ev(`ANIMALS.slice(10).map((a) => a.id).join()`)) === 'roo,rhino,coon');
   const tops = await ev(`(() => { __as('roo'); const n0 = stats.hops || 0, r = []; for (let i = 0; i < 4; i++) { jump(); r.push(__top()); __go(3); } r.push((stats.hops || 0) - n0); __go(20); r.push(P.hops); jump(); r.push(__top()); return r; })()`);
   t.check('kangaroo: jumping right after landing goes higher, up to the third', tops[0] < tops[1] - 15 && tops[1] < tops[2] - 15 && tops[2] === tops[3] && tops[4] === 2, tops);
   t.check('kangaroo: late, it starts again from the bottom', tops[5] === 0 && tops[6] === tops[0], tops);
@@ -2488,11 +2532,11 @@ try {
   await click('lang'); await sleep(1400);
   t.check('language: English after the switch (menu, abilities, animals)', (await ev(`localStorage.getItem('dp-lang')`)) === 'en' && (await ev(`document.documentElement.lang`)) === 'en'
     && (await ev(`document.querySelector('#play span').textContent`)) === 'PLAY' && (await ev(`document.querySelector('#lang span').textContent`)) === 'Español'
-    && (await ev(`document.querySelector('[data-id=dino] span').textContent`)) === 'Dino' && /Next animal at 1000/.test(await ev(`document.getElementById('tag').textContent`)));
+    && (await ev(`document.querySelector('[data-id=dino] span').textContent`)) === 'Dino' && /Cat: 1,000 points in one run \(0 \/ 1,000\)/.test(await ev(`document.getElementById('tag').textContent`)));
   await click('help-btn');
   t.check('language: help in English', /Keyboard/.test(await ev(`document.getElementById('help-body').textContent`)) && (await ev(`document.querySelector('#help-close span').textContent`)) === 'Close');
   await ev(`document.querySelector('#help [data-tab=tips]').click()`);
-  t.check('language: tips in English', /the first at 1000 points/.test(await ev(`document.getElementById('help-body').textContent`)));
+  t.check('language: tips in English', /opens with a quest, one at a time/.test(await ev(`document.getElementById('help-body').textContent`)));
   await click('help-close'); await click('shop-btn');
   t.check('language: shop in English', /SHOP/.test(await ev(`document.querySelector('#shop h2').textContent`)) && /Cat/.test(await ev(`document.getElementById('shop-body').textContent`)) && (await ev(`document.querySelector('[data-stab=hats]').textContent`)) === 'Hats');
   await click('shop-close'); await click('ach-btn');

@@ -31,16 +31,21 @@ function refreshPicker() {
     b.querySelector('span').textContent = open ? a.name : '???';
     b.querySelector('small').innerHTML = open
       ? iconSvg('star') + store.get('dp-hi-' + a.id, '0')
-      : iconSvg('lock') + a.unlock;
+      : iconSvg('lock') + (a.id === quest.id ? Math.floor(100 * questNow() / QUESTS[a.id].n) + '%' : '');
   });
   showAbility();
-  const next = ANIMALS.filter((a) => !unlocked(a)).sort((x, y) => x.unlock - y.unlock)[0];
-  $('tag').textContent = (HALLOWEEN ? L('¡Feliz Halloween! - ', 'Happy Halloween! - ') : NEWYEAR ? L('¡Feliz ', 'Happy ') + newYear() + '! - ' : KINGS ? L('¡Felices Reyes! - ', 'Happy Three Kings! - ') : CHRISTMAS ? L('¡Feliz Navidad! - ', 'Merry Christmas! - ') : '') + (next ? L('Próximo animal a los ', 'Next animal at ') + next.unlock : L('Todos desbloqueados!', 'All unlocked!'));
+  const next = nextAnimal();
+  $('restart').hidden = !bought.length;
+  $('tag').textContent = (HALLOWEEN ? L('¡Feliz Halloween! - ', 'Happy Halloween! - ') : NEWYEAR ? L('¡Feliz ', 'Happy ') + newYear() + '! - ' : KINGS ? L('¡Felices Reyes! - ', 'Happy Three Kings! - ') : CHRISTMAS ? L('¡Feliz Navidad! - ', 'Merry Christmas! - ') : '') + (next ? next.name + ': ' + questText(next) + ' (' + questCount() + ')' : L('Todos desbloqueados!', 'All unlocked!'));
 }
 const showPick = () => slideTo(picker, '.on');            // phones: the animals slide sideways; bring the chosen one into view
 function selectAnimal(id) {
   const a = ANIMALS.find((x) => x.id === id) || ANIMALS[0];
-  if (!unlocked(a)) return;
+  if (!unlocked(a)) {                                    // it says how it opens
+    const next = nextAnimal();
+    $('ability').textContent = a === next ? a.name + ': ' + questText(a) + ' (' + questCount() + ')' : L('Antes hay que desbloquear: ', 'To unlock first: ') + next.name;
+    return;
+  }
   animal = a;
   store.set('dp-animal', animal.id);
   [...picker.children].forEach((b) => b.classList.toggle('on', b.dataset.id === animal.id));
@@ -130,7 +135,26 @@ $('tips').addEventListener('click', (e) => {
   setTips(!tipsOn); e.currentTarget.blur();
 });
 setTips(tipsOn);
-function openSettings() { settingsEl.hidden = false; $('settings-close').focus(); }
+let restartTimer = null;
+function resetRestart() {
+  clearTimeout(restartTimer); restartTimer = null;
+  $('restart').classList.remove('confirm');
+  $('restart').querySelector('span').textContent = L('Empezar de cero los animales', 'Start the animals over');
+}
+$('restart').addEventListener('click', (e) => {
+  if (!restartTimer) {                                   // first tap: ask
+    $('restart').classList.add('confirm');
+    $('restart').querySelector('span').textContent = L('¿Seguro? Pulsa otra vez', 'Sure? Tap again');
+    $('restart-msg').textContent = L('Te quedarás solo con el dino y no se puede deshacer. Conservas monedas, récords, logros y compras de la tienda, menos los animales.', 'You will only have the dino, and it cannot be undone. You keep your coins, records, achievements and what you bought, except the animals.');
+    restartTimer = setTimeout(() => { resetRestart(); $('restart-msg').textContent = ''; }, 8000);
+    return;
+  }
+  resetRestart(); restartAnimals(); selectAnimal(ANIMALS[0].id); refreshPicker(); cloudSaveSoon();
+  $('restart-msg').textContent = L('Hecho: toca desbloquearlos otra vez.', 'Done: time to unlock them again.');
+  e.currentTarget.blur();
+});
+resetRestart();
+function openSettings() { $('restart-msg').textContent = '';  settingsEl.hidden = false; $('settings-close').focus(); }
 function closeSettings() { settingsEl.hidden = true; $('set-btn').focus(); }
 $('set-btn').addEventListener('click', openSettings);
 $('settings-close').addEventListener('click', closeSettings);

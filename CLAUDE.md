@@ -51,6 +51,8 @@ one-liners, short trailing `//` comments, English comments, Spanish file headers
   link duels replay the same course.
 - **Storage**: `store` / `jsonStore` over localStorage. Every `dp-*` key travels in the cloud save except the
   device settings in `CLOUD_SKIP` (cloud.js); add new device-only settings there.
+- **Quests** (`QUESTS` in [js/progress.js](js/progress.js)) open the animals in order. They compare `stats` counters with `quest.base`, taken when the
+  animal before opened. `dp-quest` also marks that the animals of the old rules were handed over: never delete it. Tests get all 13 with `dp-best` 40000.
 - **Shop items** (`SKINS`, `HATS`) are bought once and work on every animal; `season: 'halloween'` items are only
   on sale while `HALLOWEEN` is true (helpers.js, Oct 24 – Nov 2, forced with `?season=halloween|off`).
 

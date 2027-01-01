@@ -2,18 +2,17 @@
 // Classic script: shares the page's global scope with the other js/ files, loaded in order by index.html.
 'use strict';
 
-/* ---------- unlocks: animals open up as your best score grows ---------- */
-// Best score needed per animal: the first ones come soon, the steps grow. With combos an excellent player makes ~9500 points in the first minute,
-// ~25000 in two and ~45000 in three (EXPERT in server/rules.mjs). In the shop they cost a tenth of this.
-const UNLOCK = { dino: 0, cat: 1000, dog: 2500, bunny: 4000, chick: 6000, peng: 8000, frog: 10000, fox: 13000, turtle: 16000, hedge: 20000, roo: 24000, rhino: 28000, coon: 32000 };
-ANIMALS.forEach((a) => { a.unlock = UNLOCK[a.id] || 0; });
+/* ---------- animals: which ones are open (how they open: QUESTS, below) ---------- */
 let best = Number(store.get('dp-best', '0')) || 0;      // best score reached with any animal
 const jsonList = (k) => { try { const v = JSON.parse(store.get(k, '[]')); return Array.isArray(v) ? v : []; } catch { return []; } };
-const bought = jsonList('dp-bought');                   // animals unlocked early with coins
+const bought = jsonList('dp-bought');                   // animals that are open, by their quest or with coins
 const ownedSkins = jsonList('dp-skins');                // colour skins bought (they work on every animal)
-const unlocked = (a) => best >= a.unlock || bought.includes(a.id);
-if (store.get('dp-scale', '') !== '2') {                 // until 2027-01-01 there was one every 1000 points: whoever had them keeps them (once, and it travels with the save)
-  ANIMALS.forEach((a, i) => { if (best >= i * 1000 && !unlocked(a)) bought.push(a.id); });
+const unlocked = (a) => a === ANIMALS[0] || bought.includes(a.id);
+// Until 2027-01-01 they opened with the best score: one every 1000 points at first, then with the second scale. Whoever had them keeps them (once:
+// dp-quest says it was done, and it travels with the save). dp-scale stays as it was, for devices that still have that version.
+if (!store.get('dp-quest', '')) {
+  const V10 = [0, 1000, 2500, 4000, 6000, 8000, 10000, 13000, 16000, 20000, 24000, 28000, 32000], first = store.get('dp-scale', '') !== '2';
+  ANIMALS.forEach((a, i) => { if (best >= (first ? i * 1000 : V10[i]) && !unlocked(a)) bought.push(a.id); });
   if (bought.length) store.set('dp-bought', JSON.stringify(bought));
   store.set('dp-scale', '2');
 }
@@ -37,7 +36,7 @@ const UPGRADES = [
 ];
 const lookOf = (a) => dressedLooks(a, skinOf(a.id), hatOf(a.id), gearOf(a.id));   // skin + hat + gear, for the game and the menus
 
-/* ---------- achievements ---------- */
+/* ---------- counters ---------- */
 const jsonStore = (k, d) => { try { return Object.assign(d, JSON.parse(store.get(k, '{}'))); } catch { return d; } };
 const stats = jsonStore('dp-stats', { runs: 0, jumps: 0, dodged: 0, birds: 0, doubles: 0, shields: 0, glideSec: 0, slidePts: 0, longestRun: 0, podium: 0, weekwin: 0, shared: 0, coins: 0, spent: 0, timeSec: 0, bonus: 0, dailyDone: 0, dailyStreak: 0, dailyLast: '', candy: 0, gifts: 0 });
 const upg = jsonStore('dp-upg', { magnet: 0, power: 0, gold: 0 });   // upgrade levels (UPGRADES)
@@ -46,7 +45,52 @@ const ach = jsonStore('dp-ach', {});                    // { id: unlock timestam
 const animalBest = {};                                  // best score per animal (kept in memory, saved with the record)
 ANIMALS.forEach((a) => { animalBest[a.id] = Number(store.get('dp-hi-' + a.id, '0')) || 0; });
 const persist = { on: true };                           // turned off while a cloud save is being restored (so nothing overwrites it)
-const saveStats = () => { if (!persist.on) return; chainFlush(); store.set('dp-stats', JSON.stringify(stats)); store.set('dp-ach', JSON.stringify(ach)); };
+const saveStats = () => { if (!persist.on) return; chainFlush(); saveQuest(); store.set('dp-stats', JSON.stringify(stats)); store.set('dp-ach', JSON.stringify(ach)); };
+/* ---------- quests: what opens each animal, one at a time ---------- */
+// They add up over the runs (zen ones do not count) and start from zero when the animal before opens. Set with the numbers of an excellent player
+// (per minute: 32 obstacles, 7 birds, 31 jumps, 50 coins, 3.5 bosses, a lap every 2.6 and a bonus stage cleared every 5): about 6 hours for them all.
+// price: to skip one in the shop; only the next animal is on sale.
+const STAGE_STATS = ['mazes', 'crosses', 'chicks', 'climbs', 'digs', 'eggs', 'memos'];
+const since = (k) => Math.max(0, (stats[k] || 0) - (quest.base[k] || 0));
+const QUESTS = {
+  cat: { n: 1000, price: 500, text: (n) => L(n + ' puntos en una partida', n + ' points in one run'), val: () => quest.top },
+  dog: { n: 200, price: 1000, text: (n) => L('esquiva ' + n + ' obstáculos', 'dodge ' + n + ' obstacles'), val: () => since('dodged') },
+  bunny: { n: 400, price: 1500, text: (n) => L('salta ' + n + ' veces', 'jump ' + n + ' times'), val: () => since('jumps') },
+  chick: { n: 2, price: 2000, text: (n) => L('completa ' + n + ' fases especiales', 'clear ' + n + ' bonus stages'), val: () => STAGE_STATS.reduce((m, k) => m + since(k), 0) },
+  peng: { n: 1000, price: 3000, text: (n) => L('recoge ' + n + ' monedas', 'collect ' + n + ' coins'), val: () => since('coins') },
+  frog: { n: 60, price: 4000, text: (n) => L('supera ' + n + ' jefes de zona', 'beat ' + n + ' zone bosses'), val: () => since('bosses') },
+  fox: { n: 250, price: 5000, text: (n) => L('esquiva ' + n + ' pájaros', 'dodge ' + n + ' birds'), val: () => since('birds') },
+  turtle: { n: 10, price: 6000, text: (n) => L('completa ' + n + ' vueltas', 'complete ' + n + ' laps'), val: () => since('laps') },
+  hedge: { n: 1500, price: 7500, text: (n) => L('esquiva ' + n + ' obstáculos', 'dodge ' + n + ' obstacles'), val: () => since('dodged') },
+  roo: { n: 5, price: 9000, text: (n) => L('completa ' + n + ' fases especiales distintas', 'clear ' + n + ' different bonus stages'), val: () => STAGE_STATS.filter((k) => since(k) > 0).length },
+  rhino: { n: 200, price: 10500, text: (n) => L('supera ' + n + ' jefes de zona', 'beat ' + n + ' zone bosses'), val: () => since('bosses') },
+  coon: { n: 5000, price: 12000, text: (n) => L('recoge ' + n + ' monedas', 'collect ' + n + ' coins'), val: () => since('coins') },
+};
+const QUEST_BASE = ['dodged', 'jumps', 'coins', 'bosses', 'birds', 'laps', ...STAGE_STATS];
+const nextAnimal = () => ANIMALS.find((a) => !unlocked(a)) || null;
+// the quest going on: whose it is (null: no animals left), the counters when it began, and the best run since then
+const newQuest = () => ({ id: nextAnimal()?.id || null, base: Object.fromEntries(QUEST_BASE.map((k) => [k, stats[k] || 0])), top: 0 });
+function loadQuest() {
+  let q = null;
+  try { q = JSON.parse(store.get('dp-quest', 'null')); } catch { /* damaged: it starts again */ }
+  return q && q.id === (nextAnimal()?.id || null) && q.base && typeof q.base === 'object' && Number.isFinite(q.top) ? q : newQuest();
+}
+let quest = loadQuest();
+function saveQuest() { store.set('dp-quest', JSON.stringify(quest)); }
+saveQuest();
+const questText = (a) => QUESTS[a.id].text(QUESTS[a.id].n.toLocaleString(LOCALE));
+const questNow = () => (quest.id ? Math.min(QUESTS[quest.id].n, Math.floor(QUESTS[quest.id].val())) : 0);
+const questCount = () => questNow().toLocaleString(LOCALE) + ' / ' + QUESTS[quest.id].n.toLocaleString(LOCALE);
+function openAnimal(a) {                                  // its quest is done, or it was bought: on to the next one
+  bought.push(a.id); store.set('dp-bought', JSON.stringify(bought));
+  quest = newQuest(); saveQuest(); checkAch();
+}
+function restartAnimals() {                               // (Settings) back to the dino alone; coins, records and everything else stay
+  bought.length = 0; store.set('dp-bought', '[]');
+  quest = newQuest(); saveQuest();
+}
+
+/* ---------- achievements ---------- */
 // val(): current progress; the achievement is earned when val() >= goal
 const bestNow = () => Math.max(best, state === 'running' ? Math.floor(score) : 0);
 const ACH = [

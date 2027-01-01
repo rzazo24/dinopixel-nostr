@@ -462,6 +462,15 @@ function startMissions() {
   runBest = { birds0: stats.birds, close0: stats.close || 0, bosses0: stats.bosses || 0 };
   missions = MISSIONS.slice().sort(() => Math.random() - 0.5).slice(0, 3).map((m) => ({ m, done: false }));
 }
+function checkQuest() {                                  // the next animal (progress.js)
+  quest.top = Math.max(quest.top, Math.floor(score));
+  if (!quest.id || QUESTS[quest.id].val() < QUESTS[quest.id].n) return;
+  const a = nextAnimal();
+  openAnimal(a); saveStats();
+  newlyUnlocked.push(a.name);
+  banner = { text: a.name + L(' desbloqueado!', ' unlocked!'), t: 200 };
+  sfx.unlock(); haptic([40, 60, 40, 60, 90]);
+}
 const missionText = (x) => x.m.text(x.m.n);
 const missionProgress = (x) => Math.min(x.m.n, Math.floor(x.m.val()));
 function checkMissions() {
@@ -546,18 +555,7 @@ function update(dt) {
   if (shakeT > 0) shakeT -= dt;
   popups.forEach((p) => { p.t -= dt; }); popups = popups.filter((p) => p.t > 0);
 
-  // unlocks
-  for (const a of ANIMALS) {
-    if (runMode !== 'zen' && a.unlock > best && score >= a.unlock && !bought.includes(a.id)) {
-      best = Math.floor(score);
-      store.set('dp-best', String(best));
-      newlyUnlocked.push(a.name);
-      banner = { text: a.name + L(' desbloqueado!', ' unlocked!'), t: 200 };
-      sfx.unlock();
-      haptic([40, 60, 40, 60, 90]);
-    }
-  }
-
+  if (runMode !== 'zen') checkQuest();
   if (runMode !== 'zen') { dailyCheck(); weeklyCheck(); }
   if (!recordBeat && hi > 0 && score > hi && runMode !== 'zen') {   // overtaking the record ghost
     recordBeat = true; banner = { text: L('Nuevo récord!', 'New record!'), t: 150 }; sfx.ach(); haptic([30, 40, 30]);

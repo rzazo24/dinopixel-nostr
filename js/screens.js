@@ -42,13 +42,13 @@ const HELP = {
       return `<div class="row${open ? '' : ' locked'}" data-animal="${a.id}">
         <span class="face"></span>
         <p><em>${a.name}</em> - ${n}<br>${d}<br>
-        <span class="req">${a.unlock ? (open ? L('Desbloqueado', 'Unlocked') : '<i data-icon="lock"></i> ' + L('Con ' + a.unlock + ' puntos', 'At ' + a.unlock + ' points')) : L('Desde el principio', 'From the start')}</span></p>
+        <span class="req">${a === ANIMALS[0] ? L('Desde el principio', 'From the start') : open ? L('Desbloqueado', 'Unlocked') : '<i data-icon="lock"></i> ' + L('Prueba: ', 'Quest: ') + questText(a) + (a.id === quest.id ? ' (' + questCount() + ')' : '')}</span></p>
       </div>`;
     }).join('') + '</div>';
   },
   tips() {
     const t = L([
-      'Tu <em>mejor puntuación</em> con cualquier animal desbloquea a los demás: el primero a los 1000 puntos, y cada uno pide más que el anterior. También se compran en la tienda.',
+      'Cada animal se desbloquea con una <em>prueba</em>, de una en una y por orden: la ves en el menú. Cuenta lo que haces entre todas tus partidas (menos en zen). En la tienda puedes comprar el siguiente si se te resiste.',
       'Cada <em>700 puntos</em> cambia entre día y noche, y el juego va cada vez más rápido.',
       'Los <em>pájaros</em> aparecen a partir de 300 puntos.',
       'Las <em>monedas</em> dan 10 puntos y se gastan en la <em>tienda</em>: animales, colores, sombreros y <em>accesorios con poderes</em> (botas que saltan más, bufanda que alarga el imán, collar con más monedas y gafas que avisan de los pájaros), y <em>mejoras</em> por niveles para todas las partidas (imán más largo, más potenciadores, más monedas doradas).',
@@ -83,7 +83,7 @@ const HELP = {
       '<em>Pingüino:</em> cada punto le vale un 50% más: ideal para subir en el ranking.',
       '<em>Gallina:</em> mantén pulsado al caer para planear sobre grupos de cactus.',
     ], [
-      'Your <em>best score</em> with any animal unlocks the others: the first at 1000 points, and each one asks for more than the last. You can buy them in the shop too.',
+      'Each animal opens with a <em>quest</em>, one at a time and in order: the menu shows it. What you do in all your runs adds up (except in zen). If one is too hard, you can buy the next animal in the shop.',
       'Every <em>700 points</em> day turns to night and back, and the game keeps getting faster.',
       '<em>Birds</em> show up from 300 points.',
       '<em>Coins</em> give 10 points and are spent in the <em>shop</em>: animals, colors, hats and <em>gear with powers</em> (boots that jump higher, a scarf that boosts the magnet, a collar with more coins and goggles that warn of birds), and level-by-level <em>upgrades</em> for every run (longer magnet, more power-ups, more gold coins).',
@@ -240,7 +240,7 @@ $('ach-close').addEventListener('click', closeAch);
 /* ---------- shop: spend coins on animals (early unlock) and colour skins ---------- */
 const shopEl = $('shop'), shopBody = $('shop-body'), shopMsg = $('shop-msg');
 let shopTab = 'animals';
-const animalPrice = (a) => Math.round(a.unlock / 10);
+const animalPrice = (a) => QUESTS[a.id].price;
 function spend(price) {
   if (balance() < price) return false;
   stats.spent += price;
@@ -293,13 +293,12 @@ function renderShop() {
   $('shop-tabs').querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.stab === shopTab));
   const list = document.createElement('div'); list.className = 'shop';
   if (shopTab === 'animals') {
-    ANIMALS.filter((a) => a.unlock > 0).forEach((a) => {
-      const open = unlocked(a);
+    ANIMALS.slice(1).forEach((a) => {
+      const open = unlocked(a), next = a === nextAnimal();
       list.appendChild(shopRow(spriteCanvas(a.frames[0], 3), a.name,
-        ABILITY[a.id][0] + (open ? L(' - desbloqueado', ' - unlocked') : L(' - o llega a ', ' - or reach ') + a.unlock.toLocaleString(LOCALE) + L(' puntos', ' points')),
-        open ? null : { price: animalPrice(a), action: () => {
-          bought.push(a.id); store.set('dp-bought', JSON.stringify(bought));
-          refreshPicker(); checkAch();
+        ABILITY[a.id][0] + ' - ' + (open ? L('desbloqueado', 'unlocked') : next ? L('o ', 'or ') + questText(a) + ' (' + questCount() + ')' : L('cuando tengas el anterior', 'once you have the one before')),
+        !next ? null : { price: animalPrice(a), action: () => {
+          openAnimal(a); refreshPicker();
           return L('¡' + a.name + ' desbloqueado!', a.name + ' unlocked!');
         } }));
     });

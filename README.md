@@ -109,8 +109,8 @@ multiplicador de puntos durante 8 s: x1 pasa a x2, y un combo x3 a x4), un **rel
 arriba y abajo o con las flechas; nada te hace daño, si bajas te llevas los obstáculos por delante y el aterrizaje está protegido; lo que pasas volando no suma ni rompe el combo). Un contador bajo la
 puntuación muestra las monedas de la partida frente a las que han pasado (por ejemplo **12/15**: se te han escapado 3; al acabar se ve también cuántas perdiste), y el **monedero** de la esquina del menú, las monedas que puedes gastar.
 
-**Tienda:** las monedas se gastan en la **Tienda** (botón del menú, o tocando el monedero): desbloquear un animal antes
-de llegar a su puntuación (cuesta su puntuación entre 10: gato 100, …, mapache 3200) comprar **colores** (Dorado,
+**Tienda:** las monedas se gastan en la **Tienda** (botón del menú, o tocando el monedero): desbloquear el siguiente animal sin
+acabar su prueba (de 500 monedas, el gato, a 12 000, el mapache), comprar **colores** (Dorado,
 Sombra, Hielo, Chicle; 300 cada uno) o **sombreros** (Gorra 150, Chistera 250, Vaquero 300, Papá Noel 400, Corona 600).
 **Accesorios con poderes** (uno por animal): **Botas con muelles** (500, saltas un 15 % más alto),
 **Bufanda magnética** (400, el imán dura 10 s y atrae desde más lejos), **Collar de la suerte** (600, salen monedas
@@ -247,24 +247,28 @@ Botón **Modo** del menú (se recuerda en cada dispositivo):
 
 ## Animales y habilidades
 
-Empiezas con el dino; el resto se desbloquea con tu **mejor puntuación** (con cualquier animal): el primero a los 1000 puntos, y cada uno pide
-más que el anterior. Quien ya los tenía con la escala de antes (uno cada 1000 puntos, hasta el 1 de enero de 2027) los conserva.
+Empiezas con el dino; cada uno de los demás se desbloquea con una **prueba**, de una en una y por orden. Cuenta lo que haces entre todas tus partidas
+(menos en zen) desde que se abrió el anterior; el menú dice cuál toca y cuánto llevas. Quien ya tenía animales con las reglas de antes (con la mejor
+puntuación, hasta el 1 de enero de 2027) los conserva.
 
-| Animal | Puntos | Habilidad |
-|---|---|---|
-| Dino | 0 | Clásico, sin habilidad |
-| Gato | 1000 | **Salto doble**: un segundo salto en el aire |
-| Perro | 2500 | **Escudo**: empieza cada partida con un escudo (se suma a los que recoja); solo ese cuenta para el logro *Escudo de hierro* |
-| Conejo | 4000 | **Salto alto** |
-| Gallina | 6000 | **Planeo**: mantén pulsado al caer |
-| Pingüino | 8000 | **Patinador**: suma un 50 % más de puntos |
-| Rana | 10 000 | **Supersalto**: se carga sola mientras corre por el suelo; tras ~¾ s sin saltar, el siguiente salto es mucho más alto (una barra amarilla encima avisa) |
-| Zorro | 13 000 | **Esquiva**: el primer pájaro que le toca lo atraviesa; luego se recarga en 8 s (barra naranja = lista) |
-| Tortuga | 16 000 | **Caparazón**: los pájaros no le hacen daño |
-| Erizo | 20 000 | **Bola**: en el aire, al deslizar hacia abajo (o pulsar abajo) cae hecho una bola y rompe el obstáculo que aplaste: +30 puntos (por el combo), cuenta como esquivado y rebota, así que puede encadenar otro. Al caer rueda un instante. Si no rompe nada, tarda algo más de 1 s en poder repetirla (barra blanca). Los agujeros y los temblores no se rompen |
-| Canguro | 24 000 | **Rebote**: si saltas justo al tocar el suelo (un instante antes o después), cada salto seguido llega más alto, hasta el tercero (tres cuadritos encima lo indican). A la altura máxima, cada rebote da +20 puntos (por el combo). Soltar antes acorta el salto, como siempre |
-| Rino | 28 000 | **Embestida**: derriba el primer obstáculo del suelo que toque, sin perder el combo; luego se recarga en 20 s (barra naranja = lista). No sirve con pájaros, agujeros ni temblores |
-| Mapache | 32 000 | **Manos largas**: atrae siempre las monedas cercanas y una de cada 5 vale doble (en la carrera; no en las fases especiales) |
+Si una prueba se resiste, el **siguiente** animal se puede comprar en la tienda. Y para vivirlo otra vez, **Empezar de cero los animales**, en *Ajustes*,
+te deja solo con el dino; conservas monedas, récords, logros y las demás compras.
+
+| Animal | Prueba | En la tienda | Habilidad |
+|---|---|---|---|
+| Dino | Desde el principio | - | Clásico, sin habilidad |
+| Gato | 1000 puntos en una partida | 500 | **Salto doble**: un segundo salto en el aire |
+| Perro | Esquiva 200 obstáculos | 1000 | **Escudo**: empieza cada partida con un escudo (se suma a los que recoja); solo ese cuenta para el logro *Escudo de hierro* |
+| Conejo | Salta 400 veces | 1500 | **Salto alto** |
+| Gallina | Completa 2 fases especiales | 2000 | **Planeo**: mantén pulsado al caer |
+| Pingüino | Recoge 1000 monedas | 3000 | **Patinador**: suma un 50 % más de puntos |
+| Rana | Supera 60 jefes de zona | 4000 | **Supersalto**: se carga sola mientras corre por el suelo; tras ~¾ s sin saltar, el siguiente salto es mucho más alto (una barra amarilla encima avisa) |
+| Zorro | Esquiva 250 pájaros | 5000 | **Esquiva**: el primer pájaro que le toca lo atraviesa; luego se recarga en 8 s (barra naranja = lista) |
+| Tortuga | Completa 10 vueltas | 6000 | **Caparazón**: los pájaros no le hacen daño |
+| Erizo | Esquiva 1500 obstáculos | 7500 | **Bola**: en el aire, al deslizar hacia abajo (o pulsar abajo) cae hecho una bola y rompe el obstáculo que aplaste: +30 puntos (por el combo), cuenta como esquivado y rebota, así que puede encadenar otro. Al caer rueda un instante. Si no rompe nada, tarda algo más de 1 s en poder repetirla (barra blanca). Los agujeros y los temblores no se rompen |
+| Canguro | Completa 5 fases especiales distintas | 9000 | **Rebote**: si saltas justo al tocar el suelo (un instante antes o después), cada salto seguido llega más alto, hasta el tercero (tres cuadritos encima lo indican). A la altura máxima, cada rebote da +20 puntos (por el combo). Soltar antes acorta el salto, como siempre |
+| Rino | Supera 200 jefes de zona | 10500 | **Embestida**: derriba el primer obstáculo del suelo que toque, sin perder el combo; luego se recarga en 20 s (barra naranja = lista). No sirve con pájaros, agujeros ni temblores |
+| Mapache | Recoge 5000 monedas | 12000 | **Manos largas**: atrae siempre las monedas cercanas y una de cada 5 vale doble (en la carrera; no en las fases especiales) |
 
 Los récords se guardan por animal en el navegador (`localStorage`).
 
@@ -433,7 +437,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v11';   // -> 'dinopixel-nostr-v12', ...
+const CACHE = 'dinopixel-nostr-v12';   // -> 'dinopixel-nostr-v13', ...
 ```
 
 Notas de instalación:
