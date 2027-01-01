@@ -2386,7 +2386,15 @@ try {
     t.check('race: everybody at the same speed', (await ev(`__dp.simPace()`)) === 0.8 && (await ev(`setPaused(true); document.getElementById('pace2').hidden`)) && (await ev(`setPaused(false); pace`)) === 0.6);
     t.check('race: the rivals go where they were at that second', await ev(`(() => { const g = __dp.race.rivals[0], r0 = raceT, at = (s) => { raceT = s; return __dp.rivalAt(g).join(); }; const a = [at(0), at(12), at(4), at(80), at(500)].join(' '); raceT = r0; return a; })()`) === '0,false 240,false 80,false 1600,true 1600,true');
     t.check('race: the bar says what place you are in', await chrome.waitFor(`__dp.textBoxes.some((b) => /^#[123] \\/ 3$/.test(b.t))`, 3000), await ev(`__dp.textBoxes.map((b) => b.t)`));
-    await ev(`raceT = 39; score = 395`); await sleep(120);
+    const eased = await ev(`(() => {
+      const g = __dp.race.rivals[0], keep = [raceT, score, raceTrace], xs = [];
+      raceTrace = Array(99).fill([0, 0]); raceT = 20; score = 400; g.no = -1; raceStep(1);
+      for (let i = 0; i < 240; i++) { score += i === 60 ? 30 : 20 / 60; raceStep(1); xs.push(g.gap * RACE_PX); }   // the same pace as theirs, and a coin at x3 on the way
+      [raceT, score, raceTrace] = keep; __dp.race.rivals.forEach((x) => { x.no = -1; });
+      return { jump: Math.max(...xs.map((x, i) => (i ? Math.abs(x - xs[i - 1]) : 0))), back: xs.some((x, i) => i && x > xs[i - 1] + 0.01), end: xs[239] - xs[0] };
+    })()`);
+    t.check('race: a coin moves the rivals away smoothly, not at once, and not back again', eased.jump < 4 && !eased.back && Math.abs(eased.end + 60) < 3, eased);
+    await ev(`raceT = 39; score = 360`); await sleep(120);   // 30 points behind: nearer than 15 the name would be on top of you
     t.check('race: a rival who is near is seen with their name', await boxes('/^BEN$/'), await ev(`__dp.textBoxes.map((b) => b.t)`));
     await ev(`raceT = 1`); await sleep(120);
     t.check('race: ahead of them all, number one', await boxes('/^#1 \\/ 3$/'));

@@ -1,5 +1,5 @@
 // Bump this on every release: it is what makes browsers see a "new version".
-const CACHE = 'dinopixel-nostr-v15';
+const CACHE = 'dinopixel-nostr-v16';
 const ASSETS = [
   './',
   'index.html',

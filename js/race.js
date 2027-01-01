@@ -58,6 +58,12 @@ function raceToken() {                                   // asks for the signed 
 function raceStep(dt) {                                  // every frame of the run
   raceT += dt / 60;
   if (raceT >= (raceTrace.length + 1) * RACE_STEP) raceTrace.push([raceT, Math.floor(score)]);
+  const k = 1 - Math.exp(-dt / 60 / RACE_EASE);
+  raceField().forEach(({ g, pts }) => {
+    const gap = pts - score;
+    if (g.no !== raceNo) { g.no = raceNo; g.mid = g.gap = gap; }   // first frame of this try
+    g.mid += (gap - g.mid) * k; g.gap += (g.mid - g.gap) * k;
+  });
 }
 function raceEnd() {                                     // the run is over
   const s = Math.floor(score);
@@ -90,6 +96,10 @@ async function refreshRivals() {                         // somebody may have ru
 }
 
 /* ---------- the rivals, where they were at this second of their run ---------- */
+// Points come in jumps (a coin at x3 is 30 at once) and what is known of the rivals is a point every few seconds, so the raw difference would throw them back
+// and forth. What is drawn is that difference eased twice (raceStep), at fewer px per point than the record's ghost; the place in the bar is always the exact one.
+const RACE_PX = 2, RACE_EASE = 0.4;                      // px per point; seconds of each easing
+const gapOf = ({ g, pts }) => (g.no === raceNo ? g.gap : pts - score);
 function rivalAt(g) {                                    // [points, already over]
   const t = g.t, n = t.length;
   let i = g.i || 0;
@@ -104,8 +114,8 @@ const raceField = () => [...race.rivals.map((g, i) => ({ g, name: duelName(g.n) 
   .map((x) => { const [pts, over] = rivalAt(x.g); return { ...x, pts, over }; });
 function drawRivals() {
   const look = { pad: 0, frames: animal.frames }, step = Math.floor(animT / 40) % 2;
-  raceField().forEach(({ name, me, pts, over }, i) => {
-    const x = ghostX(pts);
+  raceField().forEach((f, i) => {
+    const { name, me, over } = f, x = PX + gapOf(f) * RACE_PX;
     if (x > W + 60 || x < -60) return;
     ctx.globalAlpha = me ? 0.3 : 0.5;
     blit(ghostImg(look.frames[over ? 0 : step]), Math.round(x), GROUND - SP * S, SP * S, SP * S);
@@ -115,13 +125,13 @@ function drawRivals() {
   });
 }
 function drawTrack(y) {                                  // everybody at once, under the HUD: the last one on the left, the first on the right
-  const f = raceField(), all = [...f.map((x) => x.pts), score], hiP = Math.max(...all), loP = Math.min(Math.min(...all), hiP - 300);
+  const f = raceField(), all = [...f.map((x) => score + gapOf(x)), score], hiP = Math.max(...all), loP = Math.min(Math.min(...all), hiP - 300);
   const place = 1 + f.filter((x) => !x.me && x.pts > score).length, text = '#' + place + ' / ' + (1 + race.rivals.length), tw = text.length * 12 - 2;
   const len = Math.min(240, W - insetL - insetR - tw - 50), x0 = Math.round(insetL + (W - insetL - insetR - tw - 14 - len) / 2), bar = x0 + tw + 14, at = (p) => Math.round(bar + (len - 8) * (p - loP) / (hiP - loP));
   pixText(text, x0, y, 2, 'left', place === 1 ? '#ffd23f' : '#ffffff');
   ctx.fillStyle = 'rgba(10,10,30,.55)'; ctx.fillRect(bar - 4, y - 1, len + 8, 16);
   ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(bar, y + 6, len, 2);
-  f.forEach((x) => { ctx.fillStyle = x.me ? '#9aa0d0' : x.over ? '#ff8a80' : '#ffffff'; ctx.fillRect(at(x.pts), y + 3, 6, 8); });
+  f.forEach((x) => { ctx.fillStyle = x.me ? '#9aa0d0' : x.over ? '#ff8a80' : '#ffffff'; ctx.fillRect(at(score + gapOf(x)), y + 3, 6, 8); });
   ctx.fillStyle = '#ffd23f'; ctx.fillRect(at(score), y + 1, 8, 12);
   return 20;
 }
