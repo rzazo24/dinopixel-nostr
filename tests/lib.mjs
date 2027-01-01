@@ -23,6 +23,8 @@ export function freePort() {
 }
 
 /* ---------- reporter ---------- */
+// on GitHub: shows in the summary of the run, without opening the log
+const ciError = (title, text) => { if (process.env.GITHUB_ACTIONS) console.log('::error title=' + title + '::' + text.slice(0, 900).replace(/%/g, '%25').replace(/\r?\n/g, '%0A')); };
 export function suite(name) {
   let fails = 0, total = 0;
   console.log('\n== ' + name);
@@ -34,7 +36,7 @@ export function suite(name) {
         fails++;
         const line = label + (detail !== undefined ? '   -> ' + JSON.stringify(detail) : '');
         console.log('  FAIL  ' + line);
-        if (process.env.GITHUB_ACTIONS) console.log('::error title=' + name + ' test::' + line.slice(0, 900).replace(/%/g, '%25').replace(/\r?\n/g, '%0A'));   // shows in the summary of the run, without opening the log
+        ciError(name + ' test', line);
       }
     },
     done() {
@@ -148,16 +150,27 @@ function chromeBin() {
   throw new Error('No Chrome/Chromium found (set CHROME_BIN)');
 }
 export async function launchChrome({ width = 1000, height = 560, mobile = false } = {}) {
-  const port = await freePort();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dinopixel-chrome-'));
-  const proc = spawn(chromeBin(), ['--headless=new', '--lang=es-ES', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
-    `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore' });
-  let target;
-  for (let i = 0; i < 80 && !target; i++) {
-    try { target = (await (await fetch(`http://localhost:${port}/json`)).json()).find((t) => t.type === 'page'); } catch { /* not up yet */ }
-    if (!target) await sleep(250);
+  let proc, dir, target;
+  const stop = async () => {
+    const exited = new Promise((r) => { proc.once('exit', r); setTimeout(r, 3000); });
+    proc.kill('SIGKILL');
+    await exited;                                       // Chrome may still be writing its profile: wait before deleting it
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } catch { /* temp dir: leaving it is harmless */ }
+  };
+  for (let attempt = 1; !target; attempt++) {           // on GitHub's machines it sometimes does not come up: try again with a new port and profile
+    const port = await freePort();
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dinopixel-chrome-'));
+    proc = spawn(chromeBin(), ['--headless=new', '--lang=es-ES', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
+      `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore' });
+    for (let i = 0; i < 120 && !target && proc.exitCode === null; i++) {
+      try { target = (await (await fetch(`http://localhost:${port}/json`, { signal: AbortSignal.timeout(2000) })).json()).find((t) => t.type === 'page'); } catch { /* not up yet */ }
+      if (!target) await sleep(250);
+    }
+    if (target) break;
+    await stop();
+    console.log('  Chrome did not start (attempt ' + attempt + ')');
+    if (attempt === 3) { ciError('Chrome', 'did not start after 3 attempts'); throw new Error('Chrome did not start'); }
   }
-  if (!target) throw new Error('Chrome did not start');
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r) => { ws.onopen = r; });
   let id = 0; const pend = new Map(); const errors = [];
@@ -185,10 +198,7 @@ export async function launchChrome({ width = 1000, height = 560, mobile = false 
     async screenshot(file) { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(file, Buffer.from(r.result.data, 'base64')); },
     async close() {
       try { ws.close(); } catch { /* ignore */ }
-      const exited = new Promise((r) => { proc.once('exit', r); setTimeout(r, 3000); });
-      proc.kill('SIGKILL');
-      await exited;                                     // Chrome may still be writing its profile: wait before deleting it
-      try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); } catch { /* temp dir: leaving it is harmless */ }
+      await stop();
     },
   };
 }
