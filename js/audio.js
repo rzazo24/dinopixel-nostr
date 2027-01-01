@@ -32,6 +32,7 @@ function beep(f0, f1, dur, type = 'square', level = 0.08, force = false) {
 }
 const sfx = {
   coin: () => { beep(1319, 1319, 0.05, 'square', 0.045); setTimeout(() => beep(1760, 1760, 0.08, 'square', 0.045), 50); },
+  block: () => { beep(140, 70, 0.07, 'square', 0.08); setTimeout(() => beep(988, 988, 0.05, 'square', 0.05), 90); setTimeout(() => beep(1319, 1319, 0.1, 'square', 0.05), 150); },   // a pick on stone, and a clink
   power: () => [523, 784, 1047, 1568].forEach((f, i) => setTimeout(() => beep(f, f, 0.08, 'square', 0.06), i * 60)),
   jump: () => beep(300, 650, 0.12),
   portal: (out) => { beep(out ? 1100 : 160, out ? 160 : 1100, 0.45, 'triangle', 0.1); beep(out ? 830 : 120, out ? 120 : 830, 0.45, 'sine', 0.08); },   // a whoosh, up on the way in and down on the way out

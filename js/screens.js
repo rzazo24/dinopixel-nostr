@@ -58,6 +58,7 @@ const HELP = {
       'Pasar <em>muy cerca</em> de un obstáculo sin tocarlo da <em>+20 puntos</em> ("¡Cerca!").',
       '<em>Combo:</em> esquiva obstáculos seguidos sin recibir un golpe; con 10 todo puntúa <em>x2</em> y con 25, <em>x3</em>.',
       'Las <em>monedas doradas</em> valen 2, pero están en sitios con riesgo: justo encima de un pájaro o muy altas sobre un cactus.',
+      'Cada 21 monedas que recoges se <em>mina un bloque</em>: el cubo junto al contador se va llenando. Tu cadena está en <em>Logros</em>, pestaña <em>Bloques</em>. Es un adorno: no gasta tus monedas ni vale dinero.',
       'Cada partida trae <em>3 misiones</em> (míralas en la pausa) que dan monedas al cumplirlas.',
       'Cada semana hay <em>3 retos semanales</em> (botón <em>Reto</em> del menú) que suman todas tus partidas de la semana y dan 300–400 monedas; los objetivos crecen con tu récord. Los <em>logros</em> también dan monedas.',
       'Un <em>fantasma</em> de tu animal corre donde acaba tu récord: si lo adelantas, ¡nuevo récord!',
@@ -92,6 +93,7 @@ const HELP = {
       'Passing <em>very close</em> to an obstacle without touching it gives <em>+20 points</em> ("Close!").',
       '<em>Combo:</em> dodge obstacles in a row without a hit; at 10 everything scores <em>x2</em>, and at 25 <em>x3</em>.',
       '<em>Gold coins</em> are worth 2, but they sit in risky spots: right above a bird or high over a cactus.',
+      'Every 21 coins you collect <em>mine a block</em>: the cube next to the counter fills up. Your chain is in <em>Achievements</em>, <em>Blocks</em> tab. It is just for show: it takes none of your coins and is worth no money.',
       'Every run brings <em>3 missions</em> (see them in the pause menu) that pay coins when done.',
       'Every week there are <em>3 weekly challenges</em> (<em>Daily</em> button in the menu) that add up all your runs of the week and give 300–400 coins; the goals grow with your best score. <em>Achievements</em> give coins too.',
       'A <em>ghost</em> of your animal runs where your record ends: overtake it for a new record!',
@@ -198,7 +200,9 @@ function renderStats() {
 }
 function renderAchOrStats() {
   $('ach-tabs').querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.atab === achTab));
-  if (achTab === 'stats') { $('ach-count').textContent = ACH.filter((a) => ach[a.id]).length + '/' + ACH.length; renderStats(); } else renderAch();
+  if (achTab === 'stats') { $('ach-count').textContent = ACH.filter((a) => ach[a.id]).length + '/' + ACH.length; renderStats(); }
+  else if (achTab === 'chain') $('ach-count').textContent = num(renderChain(achBody)) + L(' bloques', ' blocks');
+  else renderAch();
 }
 $('ach-tabs').querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { achTab = b.dataset.atab; renderAchOrStats(); }));
 function renderAch() {

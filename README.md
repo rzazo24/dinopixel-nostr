@@ -124,6 +124,12 @@ Colores, sombreros y accesorios se compran una vez, sirven para todos los animal
 partida y en el menú. El monedero
 muestra el saldo; lo gastado no resta progreso a los logros de monedas.
 
+**Bloques:** las monedas que recoges se «minan» como en una cadena de bloques. Cada 21 cierran un bloque: el cubo junto al contador se va llenando y, al
+cerrarse, avisa (*Bloque #58 minado*). La pestaña **Bloques** de **Logros** enseña tu cadena: con qué animal, cuándo y a cuántos puntos cerraste
+cada uno de los últimos 40, y su hash SHA-256, que incluye el del anterior y empieza por `000`; al abrirla, el juego comprueba que todo encaja.
+Las monedas que ya tenías cuentan como bloques sin detalles. Es un adorno: no cambia las monedas que ganas ni los precios, cada bloque son unos
+milisegundos de cálculo, y son monedas de juego, sin valor fuera de él. Las monedas de premios y las del modo Zen no minan.
+
 **Reto del día:** cada día hay un reto distinto (el mismo todo el día, se renueva a medianoche): llegar a X puntos
 con un animal, recoger X monedas, esquivar X pájaros u obstáculos, o aguantar X segundos, siempre en una
 partida. Da 50–70 monedas, +10 por cada día seguido de racha (hasta +50). Se ve en el botón **Reto** del menú y en la
@@ -422,7 +428,7 @@ El service worker guarda los archivos en una caché con nombre. Para que los usu
 aviso **"Nueva versión"**, sube el número de `CACHE` en [sw.js](sw.js) en cada publicación:
 
 ```js
-const CACHE = 'dinopixel-nostr-v7';   // -> 'dinopixel-nostr-v8', ...
+const CACHE = 'dinopixel-nostr-v8';   // -> 'dinopixel-nostr-v9', ...
 ```
 
 Notas de instalación:
@@ -444,6 +450,7 @@ js/             el juego, dividido por temas y cargado en este orden:
   canvas.js       canvas a resolución nativa y márgenes del notch
   audio.js        efectos, música chiptune y vibración
   progress.js     desbloqueos, logros y habilidades
+  chain.js        bloques: la cadena de las monedas recogidas
   duel.js         duelos por enlace y recorridos con semilla
   engine.js       estado, obstáculos, física y colisiones
   scenery.js      cielo, paisaje de cada zona y suelo

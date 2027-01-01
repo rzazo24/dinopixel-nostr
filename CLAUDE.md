@@ -36,7 +36,7 @@ Docs: [README.md](README.md) (Spanish) and [README.en.md](README.en.md) (English
 ## Code layout
 
 `js/*.js` are classic scripts sharing one global scope, loaded in order by [index.html](index.html) (and listed
-in `sw.js`): i18n, sprites, helpers, canvas, audio, progress, duel, engine, scenery, render, maze, cross, chicks, climb, dig, eggs, memo, portal, events, boss, perks, controls, screens, ranking, account, post, daily,
+in `sw.js`): i18n, sprites, helpers, canvas, audio, progress, chain, duel, engine, scenery, render, maze, cross, chicks, climb, dig, eggs, memo, portal, events, boss, perks, controls, screens, ranking, account, post, daily,
 cloud, menu. A file may only use what earlier files define at load time. Match the existing style: dense
 one-liners, short trailing `//` comments, English comments, Spanish file headers.
 
@@ -51,6 +51,9 @@ one-liners, short trailing `//` comments, English comments, Spanish file headers
   device settings in `CLOUD_SKIP` (cloud.js); add new device-only settings there.
 - **Shop items** (`SKINS`, `HATS`) are bought once and work on every animal; `season: 'halloween'` items are only
   on sale while `HALLOWEEN` is true (helpers.js, Oct 24 – Nov 2, forced with `?season=halloween|off`).
+
+- **Blocks** ([js/chain.js](js/chain.js)): decoration over `stats.coins` (one block every 21); they never give or take coins. Hashing goes in bites of
+  300 tries so no frame is late: do not turn it into real mining (battery, ad blockers) and do not give the coins a name or a value.
 
 ## Translations
 

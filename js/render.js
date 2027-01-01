@@ -257,6 +257,7 @@ function drawHUD() {
     pixText(t, W - 12 - insetR, 32, 2, 'right', '#ffd23f', false);
     blit(COINS[0], W - 12 - insetR - w - 18, 32, 14, 14);
     coinsLeft = W - 12 - insetR - w - 18;
+    if (runMode !== 'zen') { coinsLeft -= 20; drawBlock(coinsLeft, 32, 14); }   // the block they are filling (chain.js)
   }
   // status (shield, magnet, combo): centred rows between the pause button and the right column, never on top of it.
   // Items that don't fit on the top row go to the next one (next to the coins), then to a full-width third row.
@@ -411,6 +412,7 @@ function draw() {
     const add = (t, c) => lines.push({ t, s: 2, c });
     if (duel) add(duelBeat ? L('Duelo ganado a ', 'Duel won against ') + duel.name + '! +' + (Math.floor(score) - duel.score) : L('Puntos que faltan para superar a ', 'Points left to beat ') + duel.name + ': ' + (duel.score + 1 - Math.floor(score)), duelBeat ? '#ffd23f' : '#ffffff');
     if (coinsRun + coinsMissed) add(L('Monedas: ', 'Coins: ') + coinsRun + ' / ' + (coinsRun + coinsMissed) + (coinsMissed ? L(' - perdidas: ', ' - missed: ') + coinsMissed : ''), '#ffd23f');
+    if (chainRun) add(L('Bloques minados: ', 'Blocks mined: ') + chainRun + L(' - tu cadena: ', ' - your chain: ') + chainTip(), '#ff9f43');
     if (dailyDoneRun) add(L('Reto del día completado! +', 'Daily challenge done! +') + dailyDoneRun, '#9be564');
     else if (!daily.done) add(L('Reto: ', 'Challenge: ') + Math.min(daily.n, dailyProgress()) + ' / ' + daily.n, '#9be564');
     if (missions.length) { const d = missions.filter((x) => x.done); add(L('Misiones: ', 'Missions: ') + d.length + ' / ' + missions.length + (d.length ? ' +' + d.reduce((a, x) => a + x.m.reward, 0) : ''), '#9be564'); }

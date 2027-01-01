@@ -1,5 +1,6 @@
 // UI tests: drives the real game in headless Chrome (menu, overlays, a run, abilities, achievements, ranking, PWA files).
 // The game exposes window.__dp only when the URL has ?test=1.
+import crypto from 'node:crypto';
 import { sleep, freePort, suite, startMockRelay, startMockSigner, startSite, launchChrome, apiClient } from './lib.mjs';
 
 const t = suite('UI');
@@ -546,6 +547,53 @@ try {
   await esc(); await ev(`__dp.stats.runs = 0`);
   t.check('post: names in both languages for every animal', await ev(`ANIMALS.every((a) => POST_NAMES[a.id] && POST_NAMES[a.id][0] === a.name)`));
   mine.close(); site.db.run('DELETE FROM scores'); site.db.run('DELETE FROM saves');   // the ranking tests start with an empty board
+  }
+
+  /* ---- blocks: the coins collected, sealed every 21 (chain.js) ---- */
+  {
+    const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
+    const linked = (c) => { let prev = c.prev; return c.blocks.every(([h, a, s, tm, n, x], i) => { const ok = h === c.base + i + 1 && x === sha(`${prev}|${h}|${a}|${s}|${tm}|${n}`) && x.startsWith('000'); prev = x; return ok; }); };
+    const saved = async () => JSON.parse(await ev(`localStorage.getItem('dp-chain')`));
+    await fresh(`localStorage.setItem('dp-best','20000'); localStorage.setItem('dp-stats', JSON.stringify({coins:60, runs:3})); localStorage.setItem('dp-tips-seen', JSON.stringify(['jump','missions','coin']))`);
+    t.check('blocks: the coins you already had count as blocks', (await ev(`__dp.chainTip()`)) === 2);
+    await startRun('cat'); await noObstacles();
+    await ev(`__dp.earnCoins(2)`); await sleep(200);
+    t.check('blocks: a block that is not full is not sealed', (await ev(`__dp.chainTip()`)) === 2 && (await ev(`__dp.chainQ.length`)) === 0);
+    const before = await ev(`balance()`);
+    await ev(`__dp.earnCoins(1)`);
+    t.check('blocks: the 21st coin seals one, and the run says so', await chrome.waitFor(`__dp.chainTip() === 3 && __dp.popups.some((p) => p.text === 'Bloque #3 minado!')`, 8000, 20));
+    t.check('blocks: a tip explains it the first time', await chrome.waitFor(`__dp.textBoxes.some((b) => /Bloque minado/.test(b.t))`, 15000));
+    t.check('blocks: sealing costs and gives no coins', (await ev(`balance()`)) === before + 1);
+    await ev(`__dp.earnCoins(42)`); await chrome.waitFor(`__dp.chainTip() === 5`, 8000, 20);
+    t.check('blocks: real SHA-256, each one linked to the previous one', linked(await saved()) && (await saved()).blocks.length === 3 && (await saved()).blocks[0][1] === 'cat', await saved());
+    await ev(`__dp.earnCoins(21); die()`); await sleep(200);
+    t.check('blocks: dying right then loses none, and the end of the run counts them', (await ev(`__dp.chainRun`)) === 4 && (await ev(`__dp.textBoxes.some((b) => b.t === 'Bloques minados: 4 - tu cadena: 6')`)), await ev(`__dp.textBoxes.map((b) => b.t)`));
+    await ev(`exitGame()`); await click('ach-btn'); await ev(`document.querySelector('[data-atab=chain]').click()`); await sleep(100);
+    const scr = await ev(`document.getElementById('ach-body').textContent`);
+    t.check('blocks: the tab shows the chain, newest first', (await text2('ach-count')) === '6 bloques' && /^Bloque #7/.test(await ev(`document.querySelector('.blocks').textContent`)) && (await ev(`[...document.querySelectorAll('.block canvas + p em')].map((e) => e.textContent).join()`)) === 'Bloque #6,Bloque #5,Bloque #4,Bloque #3' && /Cadena comprobada/.test(scr) && /#1 a #2 también cuentan/.test(scr) && /no valen dinero/.test(scr), scr);
+    await ev(`__dp.chain.blocks[1][2] = 99999; document.querySelector('[data-atab=chain]').click()`);
+    t.check('blocks: a block that was changed breaks the chain from there on', (await ev(`__dp.chainCheck()`)) === 4 && /rota en el bloque #4/.test(await ev(`document.getElementById('ach-body').textContent`)) && (await ev(`document.querySelectorAll('.block.broken').length`)) === 3);
+    await esc(); await chrome.goto(url, 1400);
+    t.check('blocks: the chain is still there after a reload', (await ev(`__dp.chainTip()`)) === 6 && (await ev(`__dp.chainCheck()`)) === 0);
+    t.check('blocks: the chain travels in the save of the account', await ev(`'dp-chain' in __dp.snapshot().keys`));
+    // coins saved without their block (the app was killed, or another device has an older version)
+    await chrome.goto(base + '/manifest.json', 300); await ev(`{ const s = JSON.parse(localStorage.getItem('dp-stats')); s.coins += 42; localStorage.setItem('dp-stats', JSON.stringify(s)); }`); await chrome.goto(url, 1400);
+    t.check('blocks: the missing ones are sealed when the game opens', await chrome.waitFor(`__dp.chainTip() === 8 && __dp.chainCheck() === 0`, 8000), await ev(`[__dp.chainTip(), __dp.stats.coins]`));
+    // a long chain keeps the last 40 with their details
+    await startRun('dino'); await noObstacles();
+    for (let i = 0; i < 2; i++) await ev(`for (let i = 0; i < 20; i++) __dp.earnCoins(21); __dp.chainFlush()`);
+    const long = await saved();
+    t.check('blocks: only the last 40 are kept with details, still linked', long.blocks.length === 40 && long.base === 8 && linked(long) && JSON.stringify(long).length < 8000, [long.base, long.blocks.length]);
+    const ms = await ev(`(() => { const t0 = performance.now(); for (let i = 0; i < 20; i++) { chainQ.push({ data: [chainTip() + 1, 'dino', 1, i], run: false }); __dp.chainFlush(); } return (performance.now() - t0) / 20; })()`);
+    t.check('blocks: each one is a few milliseconds of work', ms < 60, ms);
+    // zen earns nothing
+    await fresh(`localStorage.setItem('dp-best','20000'); localStorage.setItem('dp-mode','zen'); localStorage.setItem('dp-stats', JSON.stringify({coins:20, runs:3}))`);
+    await startRun('dino'); await noObstacles(); await ev(`__dp.earnCoins(50)`); await sleep(400);
+    t.check('blocks: nothing is mined in zen mode', (await ev(`__dp.chainTip()`)) === 0 && (await ev(`__dp.chainQ.length`)) === 0);
+    await ev(`exitGame()`); await sleep(100);
+    t.check('blocks: and nothing is left behind after it', (await ev(`__dp.chainTip()`)) === 0 && (await ev(`__dp.stats.coins`)) === 20);
+    await fresh(`localStorage.setItem('dp-stats', JSON.stringify({coins:50})); localStorage.setItem('dp-chain', '{"base":1,"prev":"<b>","blocks":[[2]]}')`);
+    t.check('blocks: a damaged chain starts again from the coins', (await ev(`__dp.chainTip()`)) === 2 && (await ev(`__dp.chain.blocks.length`)) === 0);
   }
 
   /* ---- statistics + shop ---- */

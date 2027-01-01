@@ -58,6 +58,7 @@ const TIPS = {
   hop: L('Salta justo al tocar el suelo: cada salto seguido llega más alto', 'Jump right as you touch the ground: each one in a row goes higher'),
   bird: L('Pájaro bajo o medio: sáltalo. Pájaro alto: pasa por debajo', 'Low or middle bird: jump it. High bird: run under it'),
   coin: L('Monedas: +10 puntos, y se gastan en la tienda', 'Coins: +10 points, and you spend them in the shop'),
+  block: L('Bloque minado: se cierra uno cada 21 monedas. Los ves en Logros', 'Block mined: every 21 coins seal one. See them in Achievements'),
   gold: L('Monedas doradas: valen 2, pero están en sitios con riesgo', 'Gold coins: worth 2, but they sit in risky spots'),
   shield: L('Escudo: aguanta un golpe. Se acumulan', 'Shield: takes one hit. They stack'),
   magnet: L('Imán: atrae las monedas cercanas unos segundos', 'Magnet: pulls in nearby coins for a few seconds'),
@@ -114,7 +115,7 @@ function reset() {
   P.shield = animal.id === 'dog' ? 1 : 0;
   P.ownShield = P.shield;   // the dog's own shield (used first); only it counts for the achievement
   banner = { text: '', t: 0 }; newlyUnlocked = [];
-  newAch = []; achQ = []; achShow = { text: '', t: 0 }; runTime = 0;
+  chainRun = 0; chainFlash = 0; newAch = []; achQ = []; achShow = { text: '', t: 0 }; runTime = 0;
   biome = 0; biomePrev = 0; biomeT = 1; lap = 0; zoneNo = 0; look = lookPrev = 0;
   gear = gearOf(animal.id);
   hi = Number(store.get('dp-hi-' + animal.id, '0'));
@@ -128,7 +129,7 @@ function endZen() {                                     // back from a zen run: 
   Object.assign(stats, old); zenStats = null; persist.on = true;
 }
 function start() {
-  endZen();
+  endZen(); chainFlush();
   dailyStart();
   reset();
   runMode = duel ? duel.mode : mode;                     // a duel is played in the challenger's mode and on the same course
@@ -295,6 +296,7 @@ function addItems(o) {
 }
 function earnCoins(v) {
   coinsRun += v; stats.coins += v;
+  if (runMode !== 'zen') chainCoins(true);               // (chain.js)
   if (HALLOWEEN) stats.candy += v;                       // coins are candies at Halloween ("Truco o trato")
   if (CHRISTMAS) stats.gifts += v;                       // and presents at Christmas ("Feliz Navidad")
 }

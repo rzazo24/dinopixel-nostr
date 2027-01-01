@@ -120,6 +120,12 @@ coins does not take away progress from the coin achievements.
 **Lasting magnet** (+1 s of magnet per level), **More power-ups** (they show up more often: from 10 % to 16 % of
 obstacles) and **Gold rush** (gold coins more often: from 30 % to 60 %).
 
+**Blocks:** the coins you collect are "mined" as in a blockchain. Every 21 seal a block: the cube next to the counter fills up and, once
+sealed, it says so (*Block #58 mined*). The **Blocks** tab in **Achievements** shows your chain: the animal, date and score of each of the last 40,
+and its SHA-256 hash, which includes the previous one and starts with `000`; the game checks that everything fits when you open it. Coins you
+already had count as blocks without details. It is just for show: it changes neither the coins you earn nor the prices, each block takes a few
+milliseconds of work, and they are game coins, worth nothing outside it. Prize coins and Zen mode do not mine.
+
 **Daily challenge:** there is a different challenge each day (the same all day, renewed at midnight): reach X
 points with an animal, collect X coins, dodge X birds or obstacles, or last X seconds, always in one run. It gives
 50–70 coins, +10 for each day of streak (up to +50). It shows in the **Daily** button of the menu and on the
@@ -417,7 +423,7 @@ The service worker stores the files in a named cache. For players to get a chang
 notice, bump the `CACHE` number in [sw.js](sw.js) on every release:
 
 ```js
-const CACHE = 'dinopixel-nostr-v7';   // -> 'dinopixel-nostr-v8', ...
+const CACHE = 'dinopixel-nostr-v8';   // -> 'dinopixel-nostr-v9', ...
 ```
 
 Install notes:
@@ -439,6 +445,7 @@ js/             the game, split by topic and loaded in this order:
   canvas.js       canvas at native resolution and notch margins
   audio.js        effects, chiptune music and vibration
   progress.js     unlocks, achievements and abilities
+  chain.js        blocks: the chain of the coins collected
   duel.js         link duels and seeded courses
   engine.js       state, obstacles, physics and collisions
   scenery.js      sky, each zone's landscape and ground
